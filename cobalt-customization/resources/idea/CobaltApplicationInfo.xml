@@ -1,0 +1,15 @@
+<component xmlns="http://jetbrains.org/intellij/schema/application-info">
+  <version major="2027" minor="1" eap="true"/>
+  <company name="Cobalt" url="https://github.com"/>
+  <build number="CB-__BUILD__" date="__BUILD_DATE__"/>
+  <logo url="/cobalt_logo.png"/>
+  <icon svg="/cobalt.svg" svg-small="/cobalt_16.svg"/>
+  <icon-eap svg="/cobalt-eap.svg" svg-small="/cobalt-eap_16.svg"/>
+  <names product="Cobalt" fullname="Cobalt" script="cobalt" motto="Polyglot IDE for Go, Rust, Node.js, React, Erlang, OCaml, and Java"/>
+
+  <essential-plugin>com.intellij.idea.customization</essential-plugin>
+  <essential-plugin>com.intellij.java</essential-plugin>
+  <essential-plugin>com.intellij.java.basic</essential-plugin>
+  <essential-plugin>com.intellij.java.ide</essential-plugin>
+  <essential-plugin>com.intellij.modules.json</essential-plugin>
+</component>

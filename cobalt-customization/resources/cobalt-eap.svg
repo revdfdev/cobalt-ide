@@ -1,0 +1,20 @@
+<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="cobaltEapPlate" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6EB5FF"/>
+      <stop offset="40%" stop-color="#145EFF"/>
+      <stop offset="80%" stop-color="#0032A8"/>
+      <stop offset="100%" stop-color="#0A1D54"/>
+    </linearGradient>
+    <linearGradient id="eapRibbon" x1="38" y1="0" x2="64" y2="26" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFB84D"/>
+      <stop offset="100%" stop-color="#FF6B00"/>
+    </linearGradient>
+  </defs>
+  <path d="M18 0H46L64 18V46L46 64H18L0 46V18L18 0Z" fill="url(#cobaltEapPlate)"/>
+  <path d="M38 0H46L64 18V26L38 0Z" fill="url(#eapRibbon)"/>
+  <rect x="11" y="11" width="42" height="42" rx="4" fill="#070C18" stroke="#7CC0FF" stroke-opacity="0.45" stroke-width="1.2"/>
+  <text x="16" y="20" fill="#5EA8FF" font-family="Inter, DejaVu Sans, Liberation Sans, sans-serif" font-size="7" font-weight="600" letter-spacing="0.5">27</text>
+  <text x="16" y="38.5" fill="#F4F8FF" font-family="Inter, DejaVu Sans, Liberation Sans, sans-serif" font-size="21" font-weight="800" letter-spacing="-0.8">Co</text>
+  <rect x="17" y="44" width="18" height="3.2" rx="1.6" fill="#FF9F2E"/>
+</svg>

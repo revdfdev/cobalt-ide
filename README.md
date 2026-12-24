@@ -1,167 +1,236 @@
-[![official JetBrains project](http://jb.gg/badges/official.svg)](https://github.com/JetBrains/.github/blob/main/profile/README.md) [![IntelliJ IDEA build status](https://github.com/JetBrains/intellij-community/actions/workflows/IntelliJ_IDEA.yml/badge.svg?branch=master)](https://github.com/JetBrains/intellij-community/actions/workflows/IntelliJ_IDEA.yml?query=branch%3Amaster) [![PyCharm build status](https://github.com/JetBrains/intellij-community/actions/workflows/PyCharm.yml/badge.svg?branch=master)](https://github.com/JetBrains/intellij-community/actions/workflows/PyCharm.yml?query=branch%3Amaster)
+<p align="center">
+  <img src="cobalt-customization/resources/cobalt_logo.png" alt="Cobalt IDE Splash" width="640" />
+</p>
 
-# IntelliJ Open Source Repository
+# Cobalt IDE
 
-This repository is the open-source part of the JetBrains IDEs codebase.
-It also serves as the basis for [IntelliJ Platform development](https://www.jetbrains.com/opensource/idea). 
+**Cobalt** (element `27 · Co`) is a personal, custom-branded polyglot IDE built on top of [IntelliJ IDEA Community](https://github.com/JetBrains/intellij-community).
 
-These instructions will help you build and run open source parts of IntelliJ Platform / IntelliJ IDEA / PyCharm.
+It follows the same customization architecture as Android Studio: upstream platform code stays untouched, Cobalt branding lives in its own module (`cobalt-customization/`), and each language lives in its own bundled plugin (`plugins/cobalt-<lang>/`).
 
-If you are new to the community and would like to contribute code or help others learn,
-see [CONTRIBUTING.md](https://github.com/JetBrains/intellij-community/blob/master/CONTRIBUTING.md) to get started.
-
-The following conventions will be used to refer to directories on your machine:
-* `<USER_HOME>` is your OS user's home directory.
-* `<IDEA_HOME>` is the root directory for the **IntelliJ source code**.
-
+- **Repository:** `git@github.com:revdfdev/cobalt-ide.git`
+- **Build prefix:** `CB`
+- **Launcher script:** `cobalt`
+- **Core languages:** Go, Rust, Erlang, React, TypeScript, JavaScript, Node.js/npm (Vite), OCaml, and Java/Kotlin (retained from IntelliJ Community)
 
 ---
-## Getting the Source Code
 
-This section will guide you through getting the project sources and help avoid common issues in Git config and other steps before opening it in the IDE.
+## Architecture
 
-### Prerequisites
+### Branding & product isolation
+Cobalt mirrors `AndroidStudioProperties` so upstream merges remain clean:
 
-- Install [Git](https://git-scm.com/).
-- On **Windows**, set these Git options to avoid common issues during cloning:
-  ```shell
-  git config --global core.longpaths true
-  git config --global core.autocrlf input
-  ```
+- [`cobalt-customization/`](cobalt-customization) — application info (`CobaltApplicationInfo.xml`), plugin descriptor (`CobaltPlugin.xml`), SVG icons (`cobalt.svg`, `cobalt_16.svg`, `cobalt_16@2x.svg` + EAP variants), and splash PNGs (`cobalt_logo.png`, `cobalt_logo@2x.png`).
+- [`build/cobalt-images/`](build/cobalt-images) — platform installer and launcher assets for Linux (`product_128.png`), Windows (`product.ico`, `install.ico`, `uninstall.ico`, `logo.bmp`, `headerlogo.bmp`), and macOS (`product.icns`, `dmg_background.tiff`).
+- [`build/src/org/jetbrains/intellij/build/CobaltProperties.kt`](build/src/org/jetbrains/intellij/build/CobaltProperties.kt) — product properties extending `IdeaCommunityProperties` (keeps Java/Kotlin/Maven/Gradle and bundles Cobalt plugins).
+- [`build/src/CobaltInstallersBuildTarget.kt`](build/src/CobaltInstallersBuildTarget.kt) — installer distribution entry point.
 
-### Clone Main Repository
+### Hybrid native language plugins
+In IntelliJ, **plugins are the native way** — Java, Kotlin, Git, Maven, Gradle, and Shell are all bundled plugins. Each Cobalt language plugin pairs:
 
-IntelliJ open source repository is available from the [GitHub repository](https://github.com/JetBrains/intellij-community),
-which can be cloned or downloaded as a zip file (based on a branch) into `<IDEA_HOME>`. 
-The **master** (_default_) branch contains the source code which will be used to create the next major version of all JetBrains IDEs. 
-The branch names and build numbers for older releases of JetBrains IDEs can be found on the
-[Build Number Ranges](https://plugins.jetbrains.com/docs/intellij/build-number-ranges.html) page.
-
-You can [clone this project](https://www.jetbrains.com/help/idea/manage-projects-hosted-on-github.html#clone-from-GitHub) using IntelliJ IDEA
-(see [Opening the IntelliJ IDEA Source Code in the IDE](#opening-the-intellij-idea-source-code-in-the-ide)). 
-
-Alternatively, run the following commands in the terminal:
-   ```shell
-   git clone https://github.com/JetBrains/intellij-community.git
-   cd intellij-community
-   ```
-
-> [!TIP]
-> - **For faster download**: If the complete repository history isn't needed,
-> create [shallow clone](https://git-scm.com/docs/git-clone#Documentation/git-clone.txt---depthdepth).
-> To download only the latest revision of the repository,  add `--depth 1` option after `clone`.
-> - Cloning in IntelliJ IDEA also supports creating shallow clone.
-
-### Get Android Modules
-
-IntelliJ IDEA requires additional Android modules from separate Git repositories.
-Run the following script from project root `<IDEA_HOME>` to get the required modules:
-- Unix: `./getPlugins.sh`
-- Windows: `getPlugins.bat`
-
-> [!IMPORTANT]
->
->  Always `git checkout` the `intellij-community` and `android` Git repositories to the same branches/tags.
-
+1. **Native IntelliJ plugin layer** (`Language`, `FileType`, real `Lexer`, `Parser`, PSI tree, `SyntaxHighlighter`, `ColorSettingsPage`, `BraceMatcher`, `Commenter`, `FoldingBuilder`, `StructureView`, SDK/toolchain detection, and `RunConfiguration`s).
+2. **Official compiler / LSP backend** via `platform/lsp` (`gopls`, `rust-analyzer`, `elp`/`erlang_ls`, `typescript-language-server`, `ocamllsp`) so type-checking, macro expansion, borrow checking, completion, go-to-definition, and rename stay compiler-accurate.
 
 ---
-## Building IntelliJ IDEA
 
-These instructions will help you build IntelliJ IDEA from source code, which is the basis for IntelliJ Platform development.
+## Language Stack
 
-> [!IMPORTANT]
->
-> IntelliJ IDEA project is currently being migrated to the [Bazel](https://bazel.build/) build system. 
-> The migration is still in progress, so you may encounter some rough edges or temporary issues along the way, mostly related to IDE integration.
-> * Building the project using only IDE built-in capabilities is not supported anymore,
-> so make sure the [Bazel plugin](https://plugins.jetbrains.com/plugin/22977-bazel) is installed and enabled.
-> * Known issue: some tests are not yet possible to be run with Bazel. In case of any issues,
-> please depend on the `tests.cmd` script mentioned in the [Running IntelliJ IDEA in a CI/CD environment](#running-intellij-idea-in-a-cicd-environment) section.
+| Language / Stack | Plugin module | Native layer | Compiler / LSP backend | Build / Run tools | Status |
+|---|---|---|---|---|---|
+| **Java / Kotlin** | Upstream IntelliJ Community | Full native | Built-in | Maven, Gradle | Bundled |
+| **Go** | [`plugins/cobalt-go/`](plugins/cobalt-go) | Lexer, parser, PSI, highlighting, braces, commenter | `gopls` | `go` SDK, `go run`/`build`/`test`, `gofmt` | Initial plugin written (unverified by Bazel) |
+| **Rust** | `plugins/cobalt-rust/` | Planned | `rust-analyzer` | `rustup` / Cargo (`run`, `test`, `clippy`, `rustfmt`) | Planned |
+| **Erlang** | `plugins/cobalt-erlang/` | Planned | `elp` (or `erlang_ls`) | OTP SDK, `rebar3` (`compile`, `eunit`, `ct`) | Planned |
+| **React + TS + JS + Node.js/npm** | `plugins/cobalt-web/` | Planned | `typescript-language-server` | Node, npm/pnpm/bun, `package.json` scripts, Vite dev/build | Planned |
+| **OCaml** | `plugins/cobalt-ocaml/` | Planned | `ocamllsp` | `dune` (`build`, `test`, `exec`) | Planned |
+| **Android** *(optional)* | External `android/` repo | Via `./getPlugins.sh` | Built-in | Gradle / Android SDK | Not cloned yet |
 
-### Opening the IntelliJ IDEA Source Code in the IDE
+---
 
-**Prerequisites**:
-- Install [IntelliJ IDEA 2026.1](https://www.jetbrains.com/idea/download) or newer.
-- Install the [Bazel plugin](https://plugins.jetbrains.com/plugin/22977-bazel) (via _Settings | Plugins | Marketplace_).
-- If the **Maven** plugin is disabled, [add the path variable](https://www.jetbrains.com/help/idea/absolute-path-variables.html)
-  `MAVEN_REPOSITORY` pointing to `<USER_HOME>/.m2/repository` directory.
+## Roadmap
 
-Using the latest IntelliJ IDEA, click _File | Open_ and select the `<IDEA_HOME>/.bazelproject`.
-If IntelliJ IDEA displays a message about a missing or out-of-date required plugin (e.g., Kotlin),
-[enable, upgrade, or install that plugin](https://www.jetbrains.com/help/idea/managing-plugins.html) and restart IntelliJ IDEA.
+### Phase 0 — Foundation & Branding
+- [x] Create `cobalt-customization/` module, `CobaltApplicationInfo.xml`, and `CobaltPlugin.xml`
+- [x] Generate metallic Cobalt SVG icons (`cobalt*.svg`) and splash screen artwork (`cobalt_logo.png`, `cobalt_logo@2x.png`)
+- [x] Generate OS installer assets in `build/cobalt-images/` (Linux, Windows, macOS)
+- [x] Add `CobaltProperties.kt` and `CobaltInstallersBuildTarget.kt`
+- [x] Register `intellij.cobalt.customization.iml` in `.idea/modules.xml` and add `cobalt-customization/BUILD.bazel`
+- [ ] Verify build locally with Bazel
 
-### Building the IntelliJ IDEA Application
+### Phase 1 — Go (`plugins/cobalt-go/`)
+- [x] `GoLanguage`, `GoFileType`, `GoBundle`, `plugin.xml`, `CobaltGoBundle.properties`
+- [x] Hand-written `GoLexer`, `GoTokenTypes`, `GoParser`, `GoParserDefinition`, `GoFile`, typed PSI elements
+- [x] `GoSyntaxHighlighter`, `GoColorSettingsPage`, `GoBraceMatcher`, `GoCommenter`
+- [x] `gopls` LSP integration via `platform.lsp.integrationProvider` with missing-binary warning notification
+- [x] Register `intellij.cobalt.go.iml`, write `BUILD.bazel`, and wire into `CobaltProperties.kt`
+- [ ] Verify compile + unit tests locally with Bazel
+- [ ] Add `StructureView`, `FoldingBuilder`, and `go run` / `go test` / `go build` run configurations
 
-**In IntelliJ IDEA**, choose _Build | Build Project_ from the main menu.
+### Phase 2 — Rust (`plugins/cobalt-rust/`)
+- [ ] Native lexer, parser, PSI tree, highlighting, color settings, brace matcher, commenter
+- [ ] `rust-analyzer` LSP integration (`cobalt.rust.analyzer.path` override)
+- [ ] Structure view, folding, `Cargo.toml` awareness, and Cargo run/test/clippy configurations
+- [ ] Register module, add `BUILD.bazel`, wire into `CobaltProperties.kt`, add tests
 
-**From the command line**, run the [bazel-build-all-community.cmd](bazel-build-all-community.cmd) script
-in the `<IDEA_HOME>` directory (**note**: all `*.cmd` scripts work on both Windows and Unix systems).
+### Phase 3 — Erlang (`plugins/cobalt-erlang/`)
+- [ ] Native lexer, parser, PSI tree (modules, exports, functions, records, macros, attributes), highlighting, editor basics
+- [ ] `elp` / `erlang_ls` LSP integration
+- [ ] OTP SDK detection, structure view, folding, and `rebar3` compile/eunit/ct configurations
+- [ ] Register module, add `BUILD.bazel`, wire into `CobaltProperties.kt`, add tests
 
-**To build installation packages**, run the [installers.cmd](installers.cmd) script in the `<IDEA_HOME>` directory.
-Options to build installers are passed as system properties to `installers.cmd` command.
-You may find the list of available properties in [BuildOptions.kt](platform/build-scripts/src/org/jetbrains/intellij/build/BuildOptions.kt)
+### Phase 4 — React, TypeScript, JavaScript, Node.js/npm & Vite (`plugins/cobalt-web/`)
+- [ ] Native lexer, parser, PSI tree for modern JS/TS/JSX/TSX (`.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, `.cts`, `.jsx`, `.tsx`)
+- [ ] `typescript-language-server --stdio` LSP integration
+- [ ] JSX/TSX tag matching, component structure view, folding, commenter
+- [ ] Node.js & npm/pnpm/bun toolchain detection + `package.json` script runner
+- [ ] Vite dev / build / preview run configurations
+- [ ] Register module, add `BUILD.bazel`, wire into `CobaltProperties.kt`, add tests
 
-Pass `--debug` to suspend and wait for the debugger to attach to port 5005.
+### Phase 5 — OCaml (`plugins/cobalt-ocaml/`)
+- [ ] Native lexer, parser, PSI tree (`.ml`, `.mli`), highlighting, color settings, brace matcher, commenter
+- [ ] `ocamllsp` LSP integration
+- [ ] Structure view, folding, and `dune` build/test/exec run configurations
+- [ ] Register module, add `BUILD.bazel`, wire into `CobaltProperties.kt`, add tests
 
-Installer build examples:
-```shell
-# Build installers only for current operating system:
-./installers.cmd -Dintellij.build.target.os=current
+### Phase 6 — Packaging & Releases
+- [ ] Add a Bazel run/dist target for Cobalt dev launch
+- [ ] Build Linux `.tar.gz` artifact from `CobaltInstallersBuildTarget`
+- [ ] Build Windows `.zip` artifact (and `.exe` installer if NSIS/`makensis` is installed)
+- [ ] Verify bundled plugins, launcher scripts, icons, and splash screen on both OSes
+
+### Phase 7 — Optional Android Support
+- [ ] Clone Android modules with `./getPlugins.sh --shallow` (matching branch/tag)
+- [ ] Verify `jpsModelToBazelCommunityOnly.cmd` resolves `intellij.android.common`
+- [ ] Enable Android plugin modules in `CobaltProperties.kt` (following `AndroidStudioProperties`)
+
+---
+
+## Repository Layout (Cobalt files)
+
+```text
+cobalt-customization/
+  BUILD.bazel
+  intellij.cobalt.customization.iml
+  resources/
+    META-INF/CobaltPlugin.xml
+    idea/CobaltApplicationInfo.xml
+    cobalt.svg  cobalt_16.svg  cobalt_16@2x.svg
+    cobalt-eap.svg  cobalt-eap_16.svg  cobalt-eap_16@2x.svg
+    cobalt_logo.png  cobalt_logo@2x.png
+
+build/
+  cobalt-images/
+    linux/   (product_128.png, product_128_EAP.png)
+    win/     (product.ico, product_EAP.ico, install.ico, uninstall.ico, logo.bmp, headerlogo.bmp)
+    mac/     (product.icns, product_EAP.icns, dmg_background.tiff)
+  src/
+    CobaltInstallersBuildTarget.kt
+    org/jetbrains/intellij/build/CobaltProperties.kt
+
+plugins/
+  cobalt-go/
+    BUILD.bazel
+    intellij.cobalt.go.iml
+    resources/
+      META-INF/plugin.xml
+      messages/CobaltGoBundle.properties
+    src/dev/cobalt/go/
+      GoLanguage.kt  GoFileType.kt  GoBundle.kt
+      lexer/         (GoTokenTypes.kt, GoLexer.kt)
+      parser/        (GoElementTypes.kt, GoParser.kt, GoParserDefinition.kt)
+      psi/           (GoFile.kt, GoPsiElements.kt)
+      highlighting/  (GoSyntaxHighlighter.kt, GoColorSettingsPage.kt)
+      editor/        (GoBraceMatcher.kt, GoCommenter.kt)
+      lsp/           (GoLspIntegrationProvider.kt)
 ```
 
-> [!TIP]
-> 
-> The `installers.cmd` is used to run [OpenSourceCommunityInstallersBuildTarget](build/src/OpenSourceCommunityInstallersBuildTarget.kt) from the command line.
-> You can also call it directly from IDEA, using run configuration `Build IntelliJ IDEA Installers (current OS)`.
+---
 
-### Dockerized Build Environment
+## Getting the Source
 
-To build installation packages inside a Docker container with preinstalled dependencies and tools,
-run the following command in `<IDEA_HOME>` directory (on Windows, use PowerShell):
 ```shell
-docker build . --target intellij_idea --tag intellij_idea_env
-docker run --rm --user "$(id -u)" --volume "${PWD}:/community" intellij_idea_env
+git clone git@github.com:revdfdev/cobalt-ide.git
+cd cobalt-ide
 ```
-> [!NOTE]
-> 
-> Please remember to specify the `--user "$(id -u)"` argument for the container's user to match the host's user.
-> This prevents issues with permissions for the checked-out repository, the build output, if any.
 
+To pull updates from upstream IntelliJ Community:
+
+```shell
+git remote add upstream https://github.com/JetBrains/intellij-community.git
+git fetch upstream
+git merge upstream/master
+```
+
+### Windows Git settings
+
+```shell
+git config --global core.longpaths true
+git config --global core.autocrlf input
+```
+
+### Optional: Android modules
+
+```shell
+# Linux / macOS
+./getPlugins.sh --shallow
+
+# Windows
+getPlugins.bat
+```
 
 ---
-## Running IntelliJ IDEA from IDEA
 
-To run the IntelliJ IDEA that was built from source, choose _Run | Run..._ from the main menu
-and choose the preconfigured run configuration `Run //build:idea_community`.
+## Building Locally
 
-To run tests on the build, apply these settings to the _Run | Edit Configurations... | Templates | JUnit_ configuration tab:
-* Working dir: `<IDEA_HOME>/bin`
-* VM options:  `-ea`
+> **Note:** Running `./build/jpsModelToBazelCommunityOnly.cmd` currently requires the `android/` checkout because `intellij.compose.ide.plugin.shared.tests` references `intellij.android.common`. Until `android/` is cloned, `BUILD.bazel` files for Cobalt modules are maintained directly using the standard `jps_module` / `ij_plugin` rules.
 
-## Running IntelliJ IDEA from the command line
+### Build Cobalt modules
+
+```shell
+./bazel.cmd build //cobalt-customization:customization //plugins/cobalt-go:cobalt.go
+```
+
+### Build upstream IntelliJ Community / run from source
 
 ```shell
 ./bazel.cmd run //build:idea_community
 ```
 
-To debug it, set the JVM debug option in the `IJ_JAVA_OPTIONS` environment variable.
-The IDE waits until a debugger attaches to port 5005, for example a _Remote JVM Debug_ run configuration:
-```shell
-IJ_JAVA_OPTIONS='-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=localhost:5005' ./bazel.cmd run //build:idea_community
-```
-
-### Running IntelliJ IDEA in a CI/CD environment
-
-To run tests outside IntelliJ IDEA, use the `tests.cmd` command in `<IDEA_HOME>` directory.
-Options to run tests are passed as system properties to `tests.cmd` command.
-You may find the list of available properties in [TestingOptions.kt](platform/build-scripts/src/org/jetbrains/intellij/build/TestingOptions.kt)
+### Build Cobalt installers (Linux / Windows)
 
 ```shell
-# Run a specific test: 
-./tests.cmd -Dintellij.build.test.patterns=com.intellij.util.ArrayUtilTest
+# Linux + Windows distributions use build/src/CobaltInstallersBuildTarget.kt
+# Options live in platform/build-scripts/src/org/jetbrains/intellij/build/BuildOptions.kt
+./installers.cmd -Dintellij.build.target.os=current
 ```
 
-To debug tests, use: `-Dintellij.build.test.debug.enabled=true -Dintellij.build.test.debug.suspend=true -Dintellij.build.test.debug.port=5005`.
+For Windows `.exe` installers built on Linux, install NSIS (`makensis`). Windows `.zip` and Linux `.tar.gz` work without NSIS.
 
-`tests.cmd` is used just to run [CommunityRunTestsBuildTarget](build/src/CommunityRunTestsBuildTarget.kt) from the command line.
-You can also call it directly from IDEA, see run configuration `tests` for an example.
+### Disk & time estimates
+
+| Step | Extra disk | First run | Incremental |
+|---|---|---|---|
+| Bazel setup + `jps-to-bazel` | ~2–6 GB | ~3–10 min | seconds |
+| Full Cobalt build + Linux & Windows packaging | ~20–30 GB peak | ~20–50 min | ~5–10 min |
+| Single Cobalt plugin rebuild | a few MB | — | ~10–60 sec |
+| Optional Android (`./getPlugins.sh --shallow`) | ~1–2 GB src (+ ~10–20 GB built) | ~15–30 min | — |
+
+---
+
+## Language Server Prerequisites
+
+Cobalt's language plugins look for these binaries on `PATH` (each can be overridden via JVM system properties):
+
+| Language | Binary | Install | Override property |
+|---|---|---|---|
+| Go | `gopls` | `go install golang.org/x/tools/gopls@latest` | `-Dcobalt.go.gopls.path=...` |
+| Rust | `rust-analyzer` | `rustup component add rust-analyzer` | *(Phase 2)* |
+| Erlang | `elp` / `erlang_ls` | Install Meta ELP or `erlang_ls` | *(Phase 3)* |
+| React / TS / JS | `typescript-language-server` | `npm i -g typescript-language-server typescript` | *(Phase 4)* |
+| OCaml | `ocamllsp` | `opam install ocaml-lsp-server` | *(Phase 5)* |
+
+---
+
+## License & Upstream
+
+Cobalt is built on IntelliJ IDEA Community under the Apache 2.0 license. See [LICENSE.txt](LICENSE.txt), [NOTICE.txt](NOTICE.txt), and [CONTRIBUTING.md](CONTRIBUTING.md).
