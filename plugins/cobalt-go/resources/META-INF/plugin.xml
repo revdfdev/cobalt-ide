@@ -1,0 +1,47 @@
+<idea-plugin>
+  <id>dev.cobalt.go</id>
+  <name>Cobalt Go</name>
+  <category>Languages</category>
+  <description><![CDATA[
+    Native Go language support for Cobalt: lexer, parser, PSI tree, syntax highlighting,
+    brace matching, commenting, and gopls LSP integration.
+  ]]></description>
+  <vendor>Cobalt</vendor>
+
+  <dependencies>
+    <module name="intellij.platform.core"/>
+    <module name="intellij.platform.core.impl"/>
+    <module name="intellij.platform.core.ui"/>
+    <module name="intellij.platform.analysis"/>
+    <module name="intellij.platform.editor.ui"/>
+    <module name="intellij.platform.frontend"/>
+    <module name="intellij.platform.ide.core"/>
+    <module name="intellij.platform.lang"/>
+    <module name="intellij.platform.lang.impl"/>
+    <module name="intellij.platform.lsp"/>
+    <module name="intellij.platform.lsp.impl"/>
+    <module name="intellij.platform.util.ui"/>
+  </dependencies>
+
+  <extensions defaultExtensionNs="com.intellij">
+    <fileType name="Go"
+              language="Go"
+              extensions="go"
+              fieldName="INSTANCE"
+              implementationClass="dev.cobalt.go.GoFileType"/>
+    <lang.parserDefinition language="Go"
+                           implementationClass="dev.cobalt.go.parser.GoParserDefinition"/>
+    <lang.syntaxHighlighterFactory language="Go"
+                                   implementationClass="dev.cobalt.go.highlighting.GoSyntaxHighlighterFactory"/>
+    <colorSettingsPage implementation="dev.cobalt.go.highlighting.GoColorSettingsPage"/>
+    <lang.braceMatcher language="Go"
+                       implementationClass="dev.cobalt.go.editor.GoBraceMatcher"/>
+    <lang.commenter language="Go"
+                    implementationClass="dev.cobalt.go.editor.GoCommenter"/>
+    <notificationGroup id="Cobalt Go LSP" displayType="BALLOON"/>
+    <platform.lsp.integrationProvider implementation="dev.cobalt.go.lsp.GoLspIntegrationProvider"/>
+  </extensions>
+
+  <resource-bundle>messages.CobaltGoBundle</resource-bundle>
+  <content namespace="jetbrains"/>
+</idea-plugin>
