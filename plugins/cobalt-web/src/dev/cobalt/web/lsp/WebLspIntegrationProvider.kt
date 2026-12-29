@@ -21,6 +21,7 @@ import com.intellij.psi.PsiFile
 import dev.cobalt.web.WebBundle
 import dev.cobalt.web.highlighting.WebHighlighterColors
 import java.util.Collections
+import java.util.WeakHashMap
 
 private val TS_EXTENSIONS = setOf("js", "mjs", "cjs", "ts", "mts", "cts", "jsx", "tsx")
 private val VUE_EXTENSIONS = setOf("vue")
@@ -28,7 +29,7 @@ private val SVELTE_EXTENSIONS = setOf("svelte")
 private val CSS_EXTENSIONS = setOf("css", "scss", "sass", "less")
 private val HTML_EXTENSIONS = setOf("html", "htm")
 private val ALL_WEB_EXTENSIONS = TS_EXTENSIONS + VUE_EXTENSIONS + SVELTE_EXTENSIONS + CSS_EXTENSIONS + HTML_EXTENSIONS
-private val notifiedKeys: MutableSet<String> = Collections.synchronizedSet(HashSet())
+private val notifiedByProject: MutableMap<Project, MutableSet<String>> = Collections.synchronizedMap(WeakHashMap())
 
 class WebLspIntegrationProvider : LspIntegrationProvider {
   override fun fileOpened(project: Project, file: VirtualFile, clientStarter: LspIntegrationProvider.LspClientStarter) {
@@ -122,8 +123,10 @@ private fun resolveServerCommand(
   val binary = if (!explicit.isNullOrBlank()) explicit else PathEnvironmentVariableUtil.findFirst(binaryName)?.toString()
   if (binary == null) {
     val msg = WebBundle.message(bundleKey)
-    val key = "${project.locationHash}:$kind"
-    if (notifiedKeys.add(key)) {
+    val shouldNotify = synchronized(notifiedByProject) {
+      notifiedByProject.getOrPut(project) { HashSet() }.add(kind)
+    }
+    if (shouldNotify) {
       NotificationGroupManager.getInstance()
         .getNotificationGroup("Cobalt Web LSP")
         ?.createNotification(WebBundle.message("web.lsp.notification.title"), msg, NotificationType.WARNING)

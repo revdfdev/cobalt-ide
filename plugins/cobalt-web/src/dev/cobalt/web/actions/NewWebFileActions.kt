@@ -44,7 +44,7 @@ abstract class NewWebFileAction(
     if (rawName.isEmpty()) return
 
     val fileName = if (rawName.endsWith(".$extension", ignoreCase = true)) rawName else "$rawName.$extension"
-    val baseName = fileName.substringBeforeLast('.').replace(Regex("[^A-Za-z0-9_]"), "").ifBlank { "Component" }
+    val baseName = fileName.substringBeforeLast('.').replace(Regex("[^A-Za-z0-9._-]"), "").ifBlank { "Component" }
     val outPath = Path.of(dirPath, fileName)
     if (Files.exists(outPath)) {
       Messages.showErrorDialog(project, WebBundle.message("web.newfile.exists", fileName), WebBundle.message("web.newfile.title"))
@@ -123,9 +123,11 @@ class NewNextPageAction : NewWebFileAction(
   "page",
   "tsx",
   { name ->
-    val fn = name.replaceFirstChar { it.uppercaseChar() }
+    val stem = name.substringBefore('.')
+    val clean = stem.replace(Regex("[^A-Za-z0-9]"), "").ifBlank { "Home" }
+    val fn = clean.replaceFirstChar { it.uppercaseChar() }.let { if (it.endsWith("Page")) it else "${it}Page" }
     """
-    export default function ${fn}Page() {
+    export default function $fn() {
       return (
         <main>
           <h1>$fn</h1>
@@ -140,8 +142,11 @@ class NewNestControllerAction : NewWebFileAction(
   "app.controller",
   "ts",
   { name ->
-    val cls = name.replaceFirstChar { it.uppercaseChar() }.replace(".", "")
-    val route = name.substringBefore('.').lowercase()
+    val resource = name.substringBefore('.').replace(Regex("[^A-Za-z0-9_-]"), "").ifBlank { "app" }
+    val cls = resource.split('-', '_').filter(String::isNotEmpty)
+      .joinToString("") { part -> part.replaceFirstChar { it.uppercaseChar() } }
+      .ifBlank { "App" }
+    val route = resource.lowercase()
     """
     import { Controller, Get } from '@nestjs/common';
 
