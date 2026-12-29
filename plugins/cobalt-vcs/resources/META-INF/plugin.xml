@@ -1,0 +1,41 @@
+<idea-plugin>
+  <id>dev.cobalt.vcs</id>
+  <name>Cobalt Git</name>
+  <category>Version Controls</category>
+  <description><![CDATA[
+    Lightweight Git tool window for Cobalt powered by gitui running inside the embedded terminal.
+    Replaces the bundled Git, GitHub, and GitLab plugins.
+  ]]></description>
+  <vendor>Cobalt</vendor>
+
+  <dependencies>
+    <plugin id="org.jetbrains.plugins.terminal"/>
+    <module name="intellij.platform.core"/>
+    <module name="intellij.platform.core.impl"/>
+    <module name="intellij.platform.core.ui"/>
+    <module name="intellij.platform.ide"/>
+    <module name="intellij.platform.ide.core"/>
+    <module name="intellij.platform.lang"/>
+    <module name="intellij.platform.projectModel"/>
+    <module name="intellij.platform.util.ui"/>
+  </dependencies>
+
+  <extensions defaultExtensionNs="com.intellij">
+    <toolWindow id="Cobalt Git"
+                anchor="left"
+                icon="AllIcons.Vcs.Branch"
+                factoryClass="dev.cobalt.vcs.CobaltVcsToolWindowFactory"/>
+    <notificationGroup id="Cobalt Git" displayType="BALLOON"/>
+  </extensions>
+
+  <actions resource-bundle="messages.CobaltVcsBundle">
+    <action id="Cobalt.OpenGitUi"
+            class="dev.cobalt.vcs.OpenGitUiAction"
+            icon="AllIcons.Vcs.Branch">
+      <add-to-group group-id="ToolsMenu" anchor="last"/>
+    </action>
+  </actions>
+
+  <resource-bundle>messages.CobaltVcsBundle</resource-bundle>
+  <content namespace="jetbrains"/>
+</idea-plugin>
