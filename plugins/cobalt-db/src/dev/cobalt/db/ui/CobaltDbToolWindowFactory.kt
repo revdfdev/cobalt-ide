@@ -28,6 +28,7 @@ import dev.cobalt.db.model.DbClient
 import dev.cobalt.db.model.DbConnectionConfig
 import dev.cobalt.db.model.DbKind
 import dev.cobalt.db.store.DbConnectionStore
+import dev.cobalt.db.store.DbQueryStore
 import java.awt.BorderLayout
 import java.awt.FlowLayout
 import java.awt.event.MouseAdapter
@@ -67,6 +68,7 @@ private class CobaltDbPanel(private val project: Project) : JBPanel<CobaltDbPane
   private val itemsList = JBList(itemsModel)
   private val queryTabs = JBTabbedPane()
   private val sidebarStatus = JBLabel(CobaltDbBundle.message("db.toolwindow.status.idle"))
+  private val tabNumbers = HashMap<QueryTabPanel, Int>()
   private var tabCounter = 0
 
   init {
@@ -85,10 +87,7 @@ private class CobaltDbPanel(private val project: Project) : JBPanel<CobaltDbPane
     connectionList.addListSelectionListener { e ->
       if (!e.valueIsAdjusting) {
         val cfg = connectionList.selectedValue ?: return@addListSelectionListener
-        activeTab()?.let { tab ->
-          if (tab.getQueryText().isBlank()) tab.setQueryText(cfg.kind.sampleQuery)
-          else tab.refreshHighlight()
-        }
+        activeTab()?.takeIf { it.isUnused }?.let { openInTab(it, cfg, cfg.kind.sampleQuery) }
         loadItems(cfg)
       }
     }
@@ -98,8 +97,7 @@ private class CobaltDbPanel(private val project: Project) : JBPanel<CobaltDbPane
         if (e.clickCount == 2) {
           val cfg = connectionList.selectedValue ?: return
           val item = itemsList.selectedValue ?: return
-          val tab = activeTab() ?: addQueryTab()
-          tab.setQueryText(clientFor(cfg.kind).defaultQueryForItem(cfg, item), autoRun = true)
+          openQuery(cfg, clientFor(cfg.kind).defaultQueryForItem(cfg, item), autoRun = true)
         }
       }
     })
@@ -151,17 +149,32 @@ private class CobaltDbPanel(private val project: Project) : JBPanel<CobaltDbPane
 
   private fun addQueryTab(): QueryTabPanel {
     tabCounter++
-    val panel = QueryTabPanel(project, { connectionList.selectedValue }, ::clientFor)
+    val panel = QueryTabPanel(project, ::clientFor) { connection, text -> openQuery(connection, text) }
+    tabNumbers[panel] = tabCounter
     queryTabs.addTab(CobaltDbBundle.message("db.query.tab.title", tabCounter), panel)
     queryTabs.selectedComponent = panel
-    connectionList.selectedValue?.let { panel.setQueryText(it.kind.sampleQuery) }
+    connectionList.selectedValue?.let { openInTab(panel, it, it.kind.sampleQuery) }
     return panel
+  }
+
+  /** Opens a new tab when the active tab is in use, so the text of the user stays. */
+  private fun openQuery(connection: DbConnectionConfig, text: String, autoRun: Boolean = false) {
+    openInTab(activeTab()?.takeIf { it.isUnused } ?: addQueryTab(), connection, text, autoRun)
+  }
+
+  private fun openInTab(tab: QueryTabPanel, connection: DbConnectionConfig, text: String, autoRun: Boolean = false) {
+    val title = CobaltDbBundle.message("db.query.tab.title.connection", tabNumbers.getValue(tab), connection.name)
+    queryTabs.setTitleAt(queryTabs.indexOfComponent(tab), title)
+    tab.open(connection, text, autoRun)
   }
 
   private fun closeActiveTab() {
     if (queryTabs.tabCount <= 1) return
     val idx = queryTabs.selectedIndex
-    if (idx >= 0) queryTabs.removeTabAt(idx)
+    if (idx >= 0) {
+      activeTab()?.let(tabNumbers::remove)
+      queryTabs.removeTabAt(idx)
+    }
   }
 
   private fun activeTab(): QueryTabPanel? = queryTabs.selectedComponent as? QueryTabPanel
@@ -217,6 +230,7 @@ private class CobaltDbPanel(private val project: Project) : JBPanel<CobaltDbPane
     if (answer == Messages.YES) {
       ApplicationManager.getApplication().executeOnPooledThread {
         store.deleteConnection(current.id)
+        DbQueryStore.getInstance().clearHistory(current.id)
         SwingUtilities.invokeLater {
           itemsModel.clear()
           reloadConnections()

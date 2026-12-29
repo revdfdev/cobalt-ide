@@ -127,9 +127,13 @@ class DbConnectionDialog(
   private fun applyUri() {
     val raw = uriField.text.trim()
     if (raw.isEmpty()) return
+    if (isMongoSrvUri()) {
+      initValidation()
+      return
+    }
     val uri = runCatching { URI(raw) }.getOrNull() ?: return
     val kind = when (uri.scheme?.lowercase()) {
-      "mongodb", "mongodb+srv" -> DbKind.MONGODB
+      "mongodb" -> DbKind.MONGODB
       "postgres", "postgresql" -> DbKind.POSTGRES
       "mysql" -> DbKind.MYSQL
       "redis", "rediss" -> DbKind.REDIS
@@ -174,10 +178,16 @@ class DbConnectionDialog(
     uriField.text = ""
   }
 
+  /** Such an address names a DNS record and not a server. The client cannot look up that record. */
+  private fun isMongoSrvUri(): Boolean = uriField.text.trim().startsWith("mongodb+srv:", ignoreCase = true)
+
   private fun urlDecode(value: String): String =
     runCatching { URLDecoder.decode(value, StandardCharsets.UTF_8) }.getOrDefault(value)
 
   override fun doValidate(): ValidationInfo? {
+    if (isMongoSrvUri()) {
+      return ValidationInfo(CobaltDbBundle.message("db.dialog.error.mongo.srv"), uriField)
+    }
     if (nameField.text.isBlank()) {
       return ValidationInfo(CobaltDbBundle.message("db.dialog.error.name"), nameField)
     }

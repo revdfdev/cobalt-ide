@@ -23,7 +23,7 @@ class TypesenseHttpClient : DbClient {
   }
 
   override fun defaultQueryForItem(config: DbConnectionConfig, item: String): String {
-    return "GET /collections/$item/documents/search?q=*&per_page=20"
+    return "GET /collections/$item/documents/search?q=*"
   }
 
   override fun execute(config: DbConnectionConfig, password: String, query: String): DbQueryResult {

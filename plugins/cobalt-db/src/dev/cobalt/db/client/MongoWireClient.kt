@@ -16,8 +16,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.charset.StandardCharsets
 import java.util.Base64
+import java.util.HexFormat
 import java.util.concurrent.atomic.AtomicInteger
-import javax.net.ssl.SSLSocketFactory
 
 /**
  * Pure-Kotlin MongoDB OP_MSG wire protocol client with minimal BSON encoder/decoder
@@ -38,7 +38,7 @@ class MongoWireClient : DbClient {
 
   override fun defaultQueryForItem(config: DbConnectionConfig, item: String): String {
     val escaped = item.replace("\\", "\\\\").replace("\"", "\\\"")
-    return """{ "find": "$escaped", "filter": {}, "limit": 50 }"""
+    return """{ "find": "$escaped", "filter": {} }"""
   }
 
   override fun execute(config: DbConnectionConfig, password: String, query: String): DbQueryResult {
@@ -79,7 +79,7 @@ class MongoWireClient : DbClient {
     rawSocket.soTimeout = READ_TIMEOUT_MS
     val socket = try {
       if (config.useTls) {
-        (SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(rawSocket, config.host, config.port, true)
+        rawSocket.startTls(config.host, config.port)
       } else {
         rawSocket
       }
@@ -202,6 +202,9 @@ class MongoWireClient : DbClient {
   }
 
   companion object {
+    private const val OBJECT_ID_KEY = "\$oid"
+    private val OBJECT_ID_PATTERN = Regex("[0-9a-fA-F]{24}")
+
     private fun encodeBsonDocument(doc: Map<String, Any?>): ByteArray {
       val body = ByteArrayOutputStream()
       for ((key, value) in doc) {
@@ -244,6 +247,11 @@ class MongoWireClient : DbClient {
             body.write(le32(value.size))
             body.write(0x00) // generic binary subtype
             body.write(value)
+          }
+          is Map<*, *> if objectIdHex(value) != null -> {
+            body.write(0x07)
+            body.write(keyBytes); body.write(0)
+            body.write(HexFormat.of().parseHex(objectIdHex(value)))
           }
           is Map<*, *> -> {
             @Suppress("UNCHECKED_CAST")
@@ -313,7 +321,7 @@ class MongoWireClient : DbClient {
             off += len
           }
           0x07 -> { // ObjectId
-            map[key] = buf.copyOfRange(off, off + 12).joinToString("") { "%02x".format(it) }
+            map[key] = mapOf(OBJECT_ID_KEY to HexFormat.of().formatHex(buf, off, off + 12))
             off += 12
           }
           0x08 -> { map[key] = buf[off++] != 0.toByte() }
@@ -338,6 +346,10 @@ class MongoWireClient : DbClient {
       }
       return map to end
     }
+
+    /** Extended JSON writes an ObjectId as `{ "$oid": "<24 hex digits>" }`. */
+    private fun objectIdHex(value: Map<*, *>): String? =
+      (value[OBJECT_ID_KEY] as? String)?.takeIf { value.size == 1 && OBJECT_ID_PATTERN.matches(it) }
 
     private fun le32(v: Int): ByteArray = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(v).array()
     private fun le64(v: Long): ByteArray = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(v).array()

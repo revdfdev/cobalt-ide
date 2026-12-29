@@ -24,7 +24,7 @@ class ClickHouseHttpClient : DbClient {
 
   override fun defaultQueryForItem(config: DbConnectionConfig, item: String): String {
     val escaped = item.replace("`", "``")
-    return "SELECT * FROM `$escaped` LIMIT 100"
+    return "SELECT * FROM `$escaped`"
   }
 
   override fun execute(config: DbConnectionConfig, password: String, query: String): DbQueryResult {

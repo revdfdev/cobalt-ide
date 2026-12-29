@@ -21,6 +21,7 @@ import dev.cobalt.db.model.DbClient
 import dev.cobalt.db.model.DbConnectionConfig
 import dev.cobalt.db.model.DbKind
 import dev.cobalt.db.model.DbQueryResult
+import dev.cobalt.db.query.QueryRules
 import dev.cobalt.db.store.DbConnectionStore
 import dev.cobalt.db.store.DbQueryStore
 import java.awt.BorderLayout
@@ -28,9 +29,11 @@ import java.awt.FlowLayout
 import java.awt.Font
 import java.awt.event.KeyAdapter
 import java.awt.event.KeyEvent
+import java.net.SocketTimeoutException
+import java.net.http.HttpConnectTimeoutException
+import java.net.http.HttpTimeoutException
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
-import java.util.concurrent.atomic.AtomicInteger
 import javax.swing.JButton
 import javax.swing.JTextPane
 import javax.swing.SwingUtilities
@@ -38,14 +41,16 @@ import javax.swing.event.DocumentEvent
 import javax.swing.event.DocumentListener
 import javax.swing.table.DefaultTableModel
 
+/**
+ * A query tab stays with one connection, so a new selection in the sidebar cannot send its query to a different database.
+ */
 internal class QueryTabPanel(
   private val project: Project,
-  private val connectionProvider: () -> DbConnectionConfig?,
   private val clientFactory: (DbKind) -> DbClient,
+  private val openQuery: (DbConnectionConfig, String) -> Unit,
 ) : JBPanel<QueryTabPanel>(BorderLayout()) {
   private val store = DbConnectionStore.getInstance()
   private val queryStore = DbQueryStore.getInstance()
-  private val queryRequestSeq = AtomicInteger(0)
 
   private val editor = JTextPane().apply {
     font = Font(Font.MONOSPACED, Font.PLAIN, UIUtil.getLabelFont().size + 1)
@@ -54,7 +59,7 @@ internal class QueryTabPanel(
   private val pageSizeBox = ComboBox(arrayOf(50, 100, 250, 500)).apply {
     selectedItem = 100
   }
-  private val pageLabel = JBLabel("Page 1")
+  private val pageLabel = JBLabel(CobaltDbBundle.message("db.query.page", 1))
   private val statusLabel = JBLabel(CobaltDbBundle.message("db.toolwindow.status.idle"))
 
   private val tableModel = DefaultTableModel()
@@ -67,7 +72,24 @@ internal class QueryTabPanel(
     font = Font(Font.MONOSPACED, Font.PLAIN, UIUtil.getLabelFont().size)
   }
 
-  private var currentPage = 0
+  private val runButton = JButton(CobaltDbBundle.message("db.toolwindow.run")).apply { addActionListener { runEditorQuery() } }
+  private val previousButton = JButton("←").apply {
+    toolTipText = CobaltDbBundle.message("db.query.prev")
+    isEnabled = false
+    addActionListener { lastRun?.let { execute(it.copy(page = it.page - 1)) } }
+  }
+  private val nextButton = JButton("→").apply {
+    toolTipText = CobaltDbBundle.message("db.query.next")
+    isEnabled = false
+    addActionListener { lastRun?.let { execute(it.copy(page = it.page + 1)) } }
+  }
+
+  private data class QueryRun(val query: String, val pageSize: Int, val page: Int)
+
+  private var connection: DbConnectionConfig? = null
+  private var initialText = ""
+  private var lastRun: QueryRun? = null
+  private var isRunning = false
   private var lastResult: DbQueryResult? = null
   private var stylingQueued = false
 
@@ -81,19 +103,13 @@ internal class QueryTabPanel(
       override fun keyPressed(e: KeyEvent) {
         if (e.keyCode == KeyEvent.VK_ENTER && e.isControlDown) {
           e.consume()
-          currentPage = 0
-          runQuery()
+          runEditorQuery()
         }
       }
     })
 
     val queryBar = JBPanel<JBPanel<*>>(FlowLayout(FlowLayout.LEFT, 4, 2)).apply {
-      add(JButton(CobaltDbBundle.message("db.toolwindow.run")).apply {
-        addActionListener {
-          currentPage = 0
-          runQuery()
-        }
-      })
+      add(runButton)
       add(JButton(CobaltDbBundle.message("db.query.save")).apply { addActionListener { saveCurrentQuery() } })
       add(JButton(CobaltDbBundle.message("db.query.history")).apply { addActionListener { showHistoryPopup() } })
       add(JButton(CobaltDbBundle.message("db.query.saved")).apply { addActionListener { showSavedPopup() } })
@@ -102,23 +118,9 @@ internal class QueryTabPanel(
     val resultBar = JBPanel<JBPanel<*>>(FlowLayout(FlowLayout.LEFT, 4, 2)).apply {
       add(JBLabel(CobaltDbBundle.message("db.query.page.size")))
       add(pageSizeBox)
-      add(JButton("←").apply {
-        toolTipText = CobaltDbBundle.message("db.query.prev")
-        addActionListener {
-          if (currentPage > 0) {
-            currentPage--
-            runQuery()
-          }
-        }
-      })
+      add(previousButton)
       add(pageLabel)
-      add(JButton("→").apply {
-        toolTipText = CobaltDbBundle.message("db.query.next")
-        addActionListener {
-          currentPage++
-          runQuery()
-        }
-      })
+      add(nextButton)
       add(JButton(CobaltDbBundle.message("db.query.copy.csv")).apply {
         addActionListener {
           lastResult?.let {
@@ -161,59 +163,100 @@ internal class QueryTabPanel(
     }, BorderLayout.CENTER)
   }
 
-  fun setQueryText(text: String, autoRun: Boolean = false) {
+  /** `true` while the tab has no result and no text from the user. Only such a tab can get a different connection or query. */
+  val isUnused: Boolean
+    get() = lastRun == null && !isRunning && (editor.text.isBlank() || editor.text == initialText)
+
+  fun open(connection: DbConnectionConfig, text: String, autoRun: Boolean = false) {
+    check(isUnused) { "The tab is in use" }
+    this.connection = connection
     editor.text = text
-    currentPage = 0
+    initialText = editor.text
     scheduleHighlight()
-    if (autoRun) runQuery()
+    if (autoRun) runEditorQuery()
   }
-
-  fun getQueryText(): String = editor.text
-
-  fun refreshHighlight() = scheduleHighlight()
 
   private fun scheduleHighlight() {
     if (stylingQueued) return
     stylingQueued = true
     SwingUtilities.invokeLater {
       stylingQueued = false
-      QuerySyntaxStyler.apply(editor.styledDocument, connectionProvider()?.kind)
+      QuerySyntaxStyler.apply(editor.styledDocument, connection?.kind)
     }
   }
 
-  private fun runQuery() {
-    val config = connectionProvider() ?: run {
+  private fun runEditorQuery() {
+    val query = editor.text.trim()
+    if (query.isNotEmpty()) execute(QueryRun(query, pageSizeBox.selectedItem as? Int ?: 100, page = 0))
+  }
+
+  private fun execute(request: QueryRun) {
+    if (isRunning) return
+    val boundConnection = connection ?: run {
       statusLabel.text = CobaltDbBundle.message("db.toolwindow.no.connection")
       return
     }
-    val rawQuery = editor.text.trim()
-    if (rawQuery.isEmpty()) return
+    // The user can edit or delete the connection after the tab opens.
+    val config = store.listConnections().firstOrNull { it.id == boundConnection.id } ?: run {
+      statusLabel.text = CobaltDbBundle.message("db.toolwindow.connection.deleted")
+      return
+    }
+    if (QueryRules.hasUnsupportedTransaction(config.kind, request.query)) {
+      showError(CobaltDbBundle.message("db.query.transaction.unsupported"))
+      return
+    }
 
-    val pageSize = pageSizeBox.selectedItem as? Int ?: 100
-    val offset = currentPage * pageSize
-    val pagedQuery = applyPagination(config.kind, rawQuery, pageSize, offset)
-    val reqId = queryRequestSeq.incrementAndGet()
-    pageLabel.text = "Page ${currentPage + 1}"
+    val pagedQuery = QueryRules.paginate(config.kind, request.query, request.pageSize, request.page * request.pageSize)
+    lastRun = request
+    setRunning(true)
+    pageLabel.text = CobaltDbBundle.message("db.query.page", request.page + 1)
     statusLabel.text = CobaltDbBundle.message("db.toolwindow.status.running")
 
     ApplicationManager.getApplication().executeOnPooledThread {
-      queryStore.recordHistory(config.id, rawQuery)
+      queryStore.recordHistory(config.id, request.query)
       try {
         val password = store.getPassword(config.id)
-        val result = clientFactory(config.kind).execute(config, password, pagedQuery)
+        val result = clientFactory(config.kind).execute(config, password, pagedQuery.text)
         SwingUtilities.invokeLater {
-          if (queryRequestSeq.get() != reqId) return@invokeLater
+          setRunning(false)
           applyResult(result)
+          previousButton.isEnabled = pagedQuery.pageable && request.page > 0
+          nextButton.isEnabled = pagedQuery.pageable && canHaveNextPage(config.kind, result, request.pageSize)
         }
-      } catch (ex: Exception) {
-        val msg = ex.message ?: ex.javaClass.simpleName
+      }
+      catch (ex: Throwable) {
         SwingUtilities.invokeLater {
-          if (queryRequestSeq.get() != reqId) return@invokeLater
-          statusLabel.text = CobaltDbBundle.message("db.toolwindow.status.error", msg)
-          textArea.text = msg
+          setRunning(false)
+          showError(if (isReplyTimeout(ex)) CobaltDbBundle.message("db.query.timeout") else ex.message ?: ex.javaClass.simpleName)
         }
       }
     }
+  }
+
+  private fun setRunning(running: Boolean) {
+    isRunning = running
+    runButton.isEnabled = !running
+    previousButton.isEnabled = false
+    nextButton.isEnabled = false
+  }
+
+  private fun showError(message: String) {
+    statusLabel.text = CobaltDbBundle.message("db.toolwindow.status.error", message)
+    textArea.text = message
+  }
+
+  private fun canHaveNextPage(kind: DbKind, result: DbQueryResult, pageSize: Int): Boolean = when (kind) {
+    // These clients return the full reply as one row.
+    DbKind.ELASTICSEARCH, DbKind.TYPESENSE -> true
+    DbKind.SQLITE, DbKind.POSTGRES, DbKind.MYSQL, DbKind.MONGODB, DbKind.REDIS, DbKind.CLICKHOUSE, DbKind.SCYLLA ->
+      result.rows.size >= pageSize
+  }
+
+  private fun isReplyTimeout(ex: Throwable): Boolean = when (ex) {
+    is HttpConnectTimeoutException -> false
+    is HttpTimeoutException -> true
+    is SocketTimeoutException -> ex.message?.contains("connect", ignoreCase = true) != true
+    else -> false
   }
 
   private fun applyResult(result: DbQueryResult) {
@@ -229,58 +272,8 @@ internal class QueryTabPanel(
     statusLabel.text = CobaltDbBundle.message("db.toolwindow.status.result", result.rows.size, result.elapsedMs)
   }
 
-  private fun applyPagination(kind: DbKind, query: String, limit: Int, offset: Int): String {
-    return when (kind) {
-      DbKind.SQLITE, DbKind.POSTGRES, DbKind.MYSQL, DbKind.CLICKHOUSE -> {
-        val trimmed = query.trim().trimEnd(';')
-        if (!trimmed.startsWith("SELECT", ignoreCase = true)) return query
-        val limitClause = if (offset > 0) "LIMIT $limit OFFSET $offset" else "LIMIT $limit"
-        val limitRegex = Regex("""\bLIMIT\s+\d+(\s+OFFSET\s+\d+)?\s*$""", RegexOption.IGNORE_CASE)
-        if (limitRegex.containsMatchIn(trimmed)) trimmed.replace(limitRegex, limitClause)
-        else "$trimmed $limitClause"
-      }
-      DbKind.MONGODB -> {
-        if (!query.contains("\"find\"")) query
-        else {
-          var updated = if (Regex(""""skip"\s*:\s*\d+""").containsMatchIn(query)) {
-            query.replace(Regex(""""skip"\s*:\s*\d+"""), "\"skip\": $offset")
-          } else {
-            val idx = query.lastIndexOf('}')
-            if (idx > 0) query.substring(0, idx) + ", \"skip\": $offset }" else query
-          }
-          if (Regex(""""limit"\s*:\s*\d+""").containsMatchIn(updated)) {
-            updated = updated.replace(Regex(""""limit"\s*:\s*\d+"""), "\"limit\": $limit")
-          } else {
-            val idx = updated.lastIndexOf('}')
-            if (idx > 0) updated = updated.substring(0, idx) + ", \"limit\": $limit }"
-          }
-          updated
-        }
-      }
-      DbKind.ELASTICSEARCH -> {
-        if (!query.contains("_search")) query
-        else if (Regex(""""from"\s*:\s*\d+""").containsMatchIn(query)) {
-          query.replace(Regex(""""from"\s*:\s*\d+"""), "\"from\": $offset")
-        } else {
-          val idx = query.lastIndexOf('}')
-          if (idx > 0) query.substring(0, idx) + ", \"from\": $offset, \"size\": $limit }" else query
-        }
-      }
-      DbKind.TYPESENSE -> {
-        if (!query.contains("/search")) query
-        else {
-          val page = (offset / limit) + 1
-          val base = query.replace(Regex("""[?&]page=\d+"""), "")
-          val sep = if ('?' in base) '&' else '?'
-          "$base${sep}page=$page&per_page=$limit"
-        }
-      }
-      else -> query
-    }
-  }
-
   private fun saveCurrentQuery() {
-    val config = connectionProvider() ?: return
+    val config = connection ?: return
     val text = editor.text.trim()
     if (text.isEmpty()) return
     val name = Messages.showInputDialog(
@@ -299,22 +292,25 @@ internal class QueryTabPanel(
   }
 
   private fun showHistoryPopup() {
-    val config = connectionProvider() ?: return
+    val config = connection ?: return
     val history = queryStore.getHistory(config.id)
     if (history.isEmpty()) {
       statusLabel.text = CobaltDbBundle.message("db.query.history.empty")
       return
     }
+    val clearItem = CobaltDbBundle.message("db.query.history.clear")
     JBPopupFactory.getInstance()
-      .createPopupChooserBuilder(history)
+      .createPopupChooserBuilder(history + clearItem)
       .setTitle(CobaltDbBundle.message("db.query.history"))
-      .setItemChosenCallback { chosen -> setQueryText(chosen) }
+      .setItemChosenCallback { chosen ->
+        if (chosen == clearItem) queryStore.clearHistory(config.id) else openQuery(config, chosen)
+      }
       .createPopup()
       .showInCenterOf(editor)
   }
 
   private fun showSavedPopup() {
-    val config = connectionProvider() ?: return
+    val config = connection ?: return
     val saved = queryStore.getSavedQueries(config.id)
     if (saved.isEmpty()) {
       statusLabel.text = CobaltDbBundle.message("db.query.saved.empty")
@@ -335,7 +331,7 @@ internal class QueryTabPanel(
             }
           }
         } else {
-          saved.firstOrNull { it.name == chosen }?.let { setQueryText(it.query) }
+          saved.firstOrNull { it.name == chosen }?.let { openQuery(config, it.query) }
         }
       }
       .createPopup()

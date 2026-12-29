@@ -15,7 +15,6 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
-import javax.net.ssl.SSLSocketFactory
 
 /**
  * Pure-Kotlin PostgreSQL wire protocol v3 client.
@@ -34,7 +33,7 @@ class PostgresWireClient : DbClient {
 
   override fun defaultQueryForItem(config: DbConnectionConfig, item: String): String {
     val qualified = item.split('.').joinToString(".") { "\"${it.replace("\"", "\"\"")}\"" }
-    return "SELECT * FROM $qualified LIMIT 100;"
+    return "SELECT * FROM $qualified;"
   }
 
   override fun execute(config: DbConnectionConfig, password: String, query: String): DbQueryResult {
@@ -117,7 +116,7 @@ class PostgresWireClient : DbClient {
         if (resp != 'S'.code) {
           error("PostgreSQL server refused SSL connection")
         }
-        (SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(rawSocket, config.host, config.port, true)
+        rawSocket.startTls(config.host, config.port)
       } else {
         rawSocket
       }

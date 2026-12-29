@@ -11,7 +11,6 @@ import java.io.BufferedOutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.charset.StandardCharsets
-import javax.net.ssl.SSLSocketFactory
 
 /**
  * Pure-Kotlin RESP2 client for Redis and DragonflyDB.
@@ -71,7 +70,7 @@ class RedisRespClient : DbClient {
     base.soTimeout = READ_TIMEOUT_MS
     val socket = try {
       if (config.useTls) {
-        (SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(base, config.host, config.port, true)
+        base.startTls(config.host, config.port)
       } else {
         base
       }

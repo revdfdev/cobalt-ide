@@ -22,7 +22,7 @@ class ElasticsearchHttpClient : DbClient {
   }
 
   override fun defaultQueryForItem(config: DbConnectionConfig, item: String): String {
-    return "POST /$item/_search\n{ \"size\": 20, \"query\": { \"match_all\": {} } }"
+    return "POST /$item/_search\n{ \"query\": { \"match_all\": {} } }"
   }
 
   override fun execute(config: DbConnectionConfig, password: String, query: String): DbQueryResult {
@@ -45,8 +45,8 @@ class ElasticsearchHttpClient : DbClient {
       "POST" -> builder.POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
       "PUT" -> builder.PUT(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
       "PATCH" -> builder.method("PATCH", HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
-      "DELETE" -> builder.DELETE()
-      else -> builder.GET()
+      else -> if (body.isEmpty()) builder.method(method, HttpRequest.BodyPublishers.noBody())
+              else builder.method(method, HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
     }
 
     val resp = sharedHttpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))

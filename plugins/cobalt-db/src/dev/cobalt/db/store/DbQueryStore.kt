@@ -7,6 +7,12 @@ import com.intellij.openapi.components.Storage
 
 private const val MAX_HISTORY_PER_CONNECTION = 50
 
+/** The history is a plain text file, so a statement that can contain a password must stay out of it. */
+private val SECRET_PATTERN = Regex(
+  """\bpassword\b|\bidentified\s+(by|with)\b|\brequirepass\b|\bmasterauth\b|\bsetuser\b|"pwd"|^\s*auth\s|^\s*hello\s.*\sauth\s""",
+  RegexOption.IGNORE_CASE,
+)
+
 data class SavedQuery(
   var name: String = "",
   var query: String = "",
@@ -29,12 +35,13 @@ class DbQueryStore : PersistentStateComponent<DbQueryStore.State> {
   override fun loadState(state: State) {
     synchronized(lock) {
       this.state = state
+      state.byConnection.values.forEach { bucket -> bucket.history.removeAll(SECRET_PATTERN::containsMatchIn) }
     }
   }
 
   fun recordHistory(connectionId: String, query: String) {
     val trimmed = query.trim()
-    if (connectionId.isBlank() || trimmed.isEmpty()) return
+    if (connectionId.isBlank() || trimmed.isEmpty() || SECRET_PATTERN.containsMatchIn(trimmed)) return
     synchronized(lock) {
       val bucket = state.byConnection.getOrPut(connectionId) { ConnectionQueries() }
       bucket.history.remove(trimmed)
@@ -47,6 +54,12 @@ class DbQueryStore : PersistentStateComponent<DbQueryStore.State> {
 
   fun getHistory(connectionId: String): List<String> = synchronized(lock) {
     state.byConnection[connectionId]?.history?.toList().orEmpty()
+  }
+
+  fun clearHistory(connectionId: String) {
+    synchronized(lock) {
+      state.byConnection[connectionId]?.history?.clear()
+    }
   }
 
   fun saveQuery(connectionId: String, name: String, query: String) {

@@ -10,7 +10,6 @@
   <vendor>Cobalt</vendor>
 
   <dependencies>
-    <module name="intellij.libraries.sqlite"/>
     <module name="intellij.platform.core"/>
     <module name="intellij.platform.core.impl"/>
     <module name="intellij.platform.core.ui"/>
@@ -23,6 +22,7 @@
   </dependencies>
 
   <extensions defaultExtensionNs="com.intellij">
+    <errorHandler implementation="dev.cobalt.customization.CobaltErrorReportSubmitter"/>
     <toolWindow id="Cobalt DB"
                 anchor="right"
                 icon="AllIcons.Nodes.DataTables"
@@ -34,4 +34,9 @@
 
   <resource-bundle>messages.CobaltDbBundle</resource-bundle>
   <content namespace="jetbrains"/>
+  <!-- The SQLite library is private to each plugin that uses it, so this tag has no namespace.
+       The driver is found by its class name, so it must be in the main class loader of the plugin. -->
+  <content>
+    <module name="intellij.libraries.sqlite" loading="embedded"/>
+  </content>
 </idea-plugin>

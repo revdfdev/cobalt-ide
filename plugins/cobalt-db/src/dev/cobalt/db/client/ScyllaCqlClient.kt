@@ -16,7 +16,6 @@ import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.util.UUID
-import javax.net.ssl.SSLSocketFactory
 
 /**
  * Pure-Kotlin CQL native binary protocol v4 client for ScyllaDB and Cassandra.
@@ -68,7 +67,7 @@ class ScyllaCqlClient : DbClient {
     rawSocket.soTimeout = READ_TIMEOUT_MS
     val socket = try {
       if (config.useTls) {
-        (SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(rawSocket, config.host, config.port, true)
+        rawSocket.startTls(config.host, config.port)
       } else {
         rawSocket
       }

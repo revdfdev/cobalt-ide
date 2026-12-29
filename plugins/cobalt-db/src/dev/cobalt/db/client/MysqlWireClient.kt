@@ -13,7 +13,6 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
-import javax.net.ssl.SSLSocketFactory
 
 /**
  * Pure-Kotlin MySQL client/server protocol v10 client.
@@ -27,7 +26,7 @@ class MysqlWireClient : DbClient {
 
   override fun defaultQueryForItem(config: DbConnectionConfig, item: String): String {
     val escaped = item.replace("`", "``")
-    return "SELECT * FROM `$escaped` LIMIT 100;"
+    return "SELECT * FROM `$escaped`;"
   }
 
   override fun execute(config: DbConnectionConfig, password: String, query: String): DbQueryResult {
@@ -139,7 +138,7 @@ class MysqlWireClient : DbClient {
         sslReq.write(0x2D) // utf8mb4_general_ci
         sslReq.write(ByteArray(23))
         io.writePacket(sslReq.toByteArray(), seq++)
-        activeSocket = (SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(rawSocket, config.host, config.port, true)
+        activeSocket = rawSocket.startTls(config.host, config.port)
         io = PacketIo(BufferedInputStream(activeSocket.getInputStream()), BufferedOutputStream(activeSocket.getOutputStream()))
       }
 
