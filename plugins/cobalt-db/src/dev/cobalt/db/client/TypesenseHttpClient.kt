@@ -17,14 +17,9 @@ import java.time.Duration
  * Uses X-TYPESENSE-API-KEY header with key stored in PasswordSafe.
  */
 class TypesenseHttpClient : DbClient {
-  private val httpClient: HttpClient = HttpClient.newBuilder()
-    .connectTimeout(Duration.ofMillis(CONNECT_TIMEOUT_MS.toLong()))
-    .build()
-
   override fun listItems(config: DbConnectionConfig, password: String): List<String> {
     val result = execute(config, password, "GET /collections")
-    val nameRegex = Regex(""""name"\s*:\s*"([^"]+)"""")
-    return nameRegex.findAll(result.rawText.orEmpty()).map { it.groupValues[1] }.distinct().toList()
+    return extractTopLevelNames(result.rawText.orEmpty())
   }
 
   override fun defaultQueryForItem(config: DbConnectionConfig, item: String): String {
@@ -52,7 +47,7 @@ class TypesenseHttpClient : DbClient {
       else -> builder.GET()
     }
 
-    val resp = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+    val resp = sharedHttpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
     val elapsed = (System.nanoTime() - start) / 1_000_000
     val text = resp.body().orEmpty()
     if (resp.statusCode() !in 200..299) {
@@ -67,6 +62,10 @@ class TypesenseHttpClient : DbClient {
   }
 }
 
+internal val sharedHttpClient: HttpClient = HttpClient.newBuilder()
+  .connectTimeout(Duration.ofMillis(CONNECT_TIMEOUT_MS.toLong()))
+  .build()
+
 internal fun parseHttpQuery(raw: String): Triple<String, String, String> {
   val lines = raw.trim().lines()
   val first = lines.firstOrNull().orEmpty().trim()
@@ -78,4 +77,39 @@ internal fun parseHttpQuery(raw: String): Triple<String, String, String> {
   } else {
     Triple(if (body.isNotEmpty()) "POST" else "GET", first.ifEmpty { "/" }, body)
   }
+}
+
+private fun extractTopLevelNames(json: String): List<String> {
+  val names = mutableListOf<String>()
+  val nameAtDepth = Regex("""^"name"\s*:\s*"((?:\\.|[^"\\])*)"""")
+  var depth = 0
+  var inString = false
+  var i = 0
+  while (i < json.length) {
+    val ch = json[i]
+    if (inString) {
+      if (ch == '\\' && i + 1 < json.length) i += 2 else {
+        if (ch == '"') inString = false
+        i++
+      }
+      continue
+    }
+    when (ch) {
+      '"' -> {
+        if (depth == 1) {
+          val match = nameAtDepth.find(json.substring(i))
+          if (match != null) {
+            names.add(match.groupValues[1])
+            i += match.value.length
+            continue
+          }
+        }
+        inString = true
+      }
+      '{' -> depth++
+      '}' -> if (depth > 0) depth--
+    }
+    i++
+  }
+  return names.distinct()
 }

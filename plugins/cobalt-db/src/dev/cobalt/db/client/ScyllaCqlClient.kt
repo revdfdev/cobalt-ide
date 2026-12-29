@@ -131,14 +131,20 @@ class ScyllaCqlClient : DbClient {
   }
 
   private fun parseRows(bb: ByteBuffer, elapsed: Long): DbQueryResult {
+    if (bb.remaining() < 8) error("Truncated CQL ROWS metadata")
     val flags = bb.int
     val colCount = bb.int
+    if (colCount < 0) error("Invalid CQL column count: $colCount")
     val globalTablesSpec = (flags and 0x0001) != 0
     val hasMorePages = (flags and 0x0002) != 0
     val noMetadata = (flags and 0x0004) != 0
     if (hasMorePages) {
+      if (bb.remaining() < 4) error("Truncated CQL paging state length")
       val pageLen = bb.int
-      if (pageLen > 0) bb.position(bb.position() + pageLen)
+      if (pageLen > 0) {
+        if (pageLen > bb.remaining()) error("Truncated CQL paging state")
+        bb.position(bb.position() + pageLen)
+      }
     }
     val columns = ArrayList<String>(colCount)
     val typeIds = ArrayList<Int>(colCount)
@@ -161,15 +167,19 @@ class ScyllaCqlClient : DbClient {
         typeIds.add(0x000D) // varchar fallback
       }
     }
+    if (bb.remaining() < 4) error("Truncated CQL row count")
     val rowCount = bb.int
+    if (rowCount < 0) error("Invalid CQL row count: $rowCount")
     val rows = mutableListOf<List<String>>()
     repeat(rowCount) {
       val row = ArrayList<String>(colCount)
       for (c in 0 until colCount) {
+        if (bb.remaining() < 4) error("Truncated CQL cell length")
         val len = bb.int
         if (len < 0) {
           row.add("NULL")
         } else {
+          if (len > bb.remaining()) error("Truncated CQL cell value")
           val bytes = ByteArray(len)
           bb.get(bytes)
           row.add(formatCell(typeIds[c], bytes))
@@ -258,7 +268,9 @@ class ScyllaCqlClient : DbClient {
   }
 
   private fun readShortString(bb: ByteBuffer): String {
+    if (bb.remaining() < 2) error("Truncated CQL string length")
     val len = bb.short.toInt() and 0xFFFF
+    if (len > bb.remaining()) error("Truncated CQL string value")
     val bytes = ByteArray(len)
     bb.get(bytes)
     return String(bytes, StandardCharsets.UTF_8)

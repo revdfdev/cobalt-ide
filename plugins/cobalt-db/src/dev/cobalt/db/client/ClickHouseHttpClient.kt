@@ -1,6 +1,5 @@
 package dev.cobalt.db.client
 
-import dev.cobalt.db.model.CONNECT_TIMEOUT_MS
 import dev.cobalt.db.model.DbClient
 import dev.cobalt.db.model.DbConnectionConfig
 import dev.cobalt.db.model.DbQueryResult
@@ -8,7 +7,6 @@ import dev.cobalt.db.model.MAX_RESULT_ROWS
 import dev.cobalt.db.model.READ_TIMEOUT_MS
 import java.net.URI
 import java.net.URLEncoder
-import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.charset.StandardCharsets
@@ -19,10 +17,6 @@ import java.time.Duration
  * Auth uses X-ClickHouse-User and X-ClickHouse-Key headers.
  */
 class ClickHouseHttpClient : DbClient {
-  private val httpClient: HttpClient = HttpClient.newBuilder()
-    .connectTimeout(Duration.ofMillis(CONNECT_TIMEOUT_MS.toLong()))
-    .build()
-
   override fun listItems(config: DbConnectionConfig, password: String): List<String> {
     val result = execute(config, password, "SHOW TABLES")
     return result.rows.mapNotNull { it.firstOrNull()?.takeIf(String::isNotBlank) }
@@ -59,7 +53,7 @@ class ClickHouseHttpClient : DbClient {
       reqBuilder.header("X-ClickHouse-Key", password)
     }
 
-    val resp = httpClient.send(reqBuilder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+    val resp = sharedHttpClient.send(reqBuilder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
     val elapsed = (System.nanoTime() - start) / 1_000_000
     val text = resp.body().orEmpty()
     if (resp.statusCode() !in 200..299) {

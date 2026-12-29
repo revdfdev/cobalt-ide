@@ -1,12 +1,10 @@
 package dev.cobalt.db.client
 
-import dev.cobalt.db.model.CONNECT_TIMEOUT_MS
 import dev.cobalt.db.model.DbClient
 import dev.cobalt.db.model.DbConnectionConfig
 import dev.cobalt.db.model.DbQueryResult
 import dev.cobalt.db.model.READ_TIMEOUT_MS
 import java.net.URI
-import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.charset.StandardCharsets
@@ -18,10 +16,6 @@ import java.util.Base64
  * Supports Basic Auth (username + password) and ApiKey (set username to "ApiKey").
  */
 class ElasticsearchHttpClient : DbClient {
-  private val httpClient: HttpClient = HttpClient.newBuilder()
-    .connectTimeout(Duration.ofMillis(CONNECT_TIMEOUT_MS.toLong()))
-    .build()
-
   override fun listItems(config: DbConnectionConfig, password: String): List<String> {
     val result = execute(config, password, "GET /_cat/indices?h=index&s=index")
     return result.rawText.orEmpty().lines().map(String::trim).filter(String::isNotEmpty)
@@ -55,7 +49,7 @@ class ElasticsearchHttpClient : DbClient {
       else -> builder.GET()
     }
 
-    val resp = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+    val resp = sharedHttpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
     val elapsed = (System.nanoTime() - start) / 1_000_000
     val text = resp.body().orEmpty()
     if (resp.statusCode() !in 200..299) {
