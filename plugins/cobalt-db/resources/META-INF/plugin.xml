@@ -27,6 +27,7 @@
                 icon="AllIcons.Nodes.DataTables"
                 factoryClass="dev.cobalt.db.ui.CobaltDbToolWindowFactory"/>
     <applicationService serviceImplementation="dev.cobalt.db.store.DbConnectionStore"/>
+    <applicationService serviceImplementation="dev.cobalt.db.store.DbQueryStore"/>
     <notificationGroup id="Cobalt DB" displayType="BALLOON"/>
   </extensions>
 

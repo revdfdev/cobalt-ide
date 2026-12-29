@@ -12,9 +12,7 @@ import com.intellij.ui.components.JBList
 import com.intellij.ui.components.JBPanel
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTabbedPane
-import com.intellij.ui.components.JBTextArea
 import com.intellij.ui.content.ContentFactory
-import com.intellij.ui.table.JBTable
 import com.intellij.util.ui.JBUI
 import dev.cobalt.db.CobaltDbBundle
 import dev.cobalt.db.client.ClickHouseHttpClient
@@ -29,12 +27,9 @@ import dev.cobalt.db.client.TypesenseHttpClient
 import dev.cobalt.db.model.DbClient
 import dev.cobalt.db.model.DbConnectionConfig
 import dev.cobalt.db.model.DbKind
-import dev.cobalt.db.model.DbQueryResult
 import dev.cobalt.db.store.DbConnectionStore
 import java.awt.BorderLayout
 import java.awt.FlowLayout
-import java.awt.event.KeyAdapter
-import java.awt.event.KeyEvent
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import java.util.concurrent.atomic.AtomicInteger
@@ -42,7 +37,6 @@ import javax.swing.DefaultListModel
 import javax.swing.JButton
 import javax.swing.ListCellRenderer
 import javax.swing.SwingUtilities
-import javax.swing.table.DefaultTableModel
 
 class CobaltDbToolWindowFactory : ToolWindowFactory, DumbAware {
   override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
@@ -67,25 +61,13 @@ private fun clientFor(kind: DbKind): DbClient = when (kind) {
 private class CobaltDbPanel(private val project: Project) : JBPanel<CobaltDbPanel>(BorderLayout()) {
   private val store = DbConnectionStore.getInstance()
   private val itemsRequestSeq = AtomicInteger(0)
-  private val queryRequestSeq = AtomicInteger(0)
   private val connectionModel = DefaultListModel<DbConnectionConfig>()
   private val connectionList = JBList(connectionModel)
   private val itemsModel = DefaultListModel<String>()
   private val itemsList = JBList(itemsModel)
-
-  private val queryArea = JBTextArea(5, 40).apply {
-    lineWrap = true
-    wrapStyleWord = true
-  }
-  private val tableModel = DefaultTableModel()
-  private val resultTable = JBTable(tableModel).apply {
-    autoResizeMode = JBTable.AUTO_RESIZE_OFF
-  }
-  private val textArea = JBTextArea().apply {
-    isEditable = false
-    lineWrap = true
-  }
-  private val statusLabel = JBLabel(CobaltDbBundle.message("db.toolwindow.status.idle"))
+  private val queryTabs = JBTabbedPane()
+  private val sidebarStatus = JBLabel(CobaltDbBundle.message("db.toolwindow.status.idle"))
+  private var tabCounter = 0
 
   init {
     border = JBUI.Borders.empty(6)
@@ -103,8 +85,9 @@ private class CobaltDbPanel(private val project: Project) : JBPanel<CobaltDbPane
     connectionList.addListSelectionListener { e ->
       if (!e.valueIsAdjusting) {
         val cfg = connectionList.selectedValue ?: return@addListSelectionListener
-        if (queryArea.text.isBlank()) {
-          queryArea.text = cfg.kind.sampleQuery
+        activeTab()?.let { tab ->
+          if (tab.getQueryText().isBlank()) tab.setQueryText(cfg.kind.sampleQuery)
+          else tab.refreshHighlight()
         }
         loadItems(cfg)
       }
@@ -115,8 +98,8 @@ private class CobaltDbPanel(private val project: Project) : JBPanel<CobaltDbPane
         if (e.clickCount == 2) {
           val cfg = connectionList.selectedValue ?: return
           val item = itemsList.selectedValue ?: return
-          queryArea.text = clientFor(cfg.kind).defaultQueryForItem(cfg, item)
-          runQuery()
+          val tab = activeTab() ?: addQueryTab()
+          tab.setQueryText(clientFor(cfg.kind).defaultQueryForItem(cfg, item), autoRun = true)
         }
       }
     })
@@ -140,44 +123,48 @@ private class CobaltDbPanel(private val project: Project) : JBPanel<CobaltDbPane
         add(connTop, BorderLayout.NORTH)
         add(JBScrollPane(connectionList), BorderLayout.CENTER)
       }
-      secondComponent = JBScrollPane(itemsList)
-    }
-
-    queryArea.addKeyListener(object : KeyAdapter() {
-      override fun keyPressed(e: KeyEvent) {
-        if (e.keyCode == KeyEvent.VK_ENTER && e.isControlDown) {
-          e.consume()
-          runQuery()
-        }
+      secondComponent = JBPanel<JBPanel<*>>(BorderLayout(0, 2)).apply {
+        add(JBScrollPane(itemsList), BorderLayout.CENTER)
+        add(sidebarStatus, BorderLayout.SOUTH)
       }
-    })
-
-    val runBar = JBPanel<JBPanel<*>>(FlowLayout(FlowLayout.LEFT, 4, 2)).apply {
-      add(JButton(CobaltDbBundle.message("db.toolwindow.run")).apply { addActionListener { runQuery() } })
-      add(statusLabel)
     }
 
-    val tabs = JBTabbedPane().apply {
-      addTab(CobaltDbBundle.message("db.toolwindow.tab.grid"), JBScrollPane(resultTable))
-      addTab(CobaltDbBundle.message("db.toolwindow.tab.text"), JBScrollPane(textArea))
+    val tabBar = JBPanel<JBPanel<*>>(FlowLayout(FlowLayout.LEFT, 4, 2)).apply {
+      add(JButton(CobaltDbBundle.message("db.query.tab.new")).apply { addActionListener { addQueryTab() } })
+      add(JButton(CobaltDbBundle.message("db.query.tab.close")).apply { addActionListener { closeActiveTab() } })
     }
 
-    val rightSplit = JBSplitter(true, 0.35f).apply {
-      firstComponent = JBPanel<JBPanel<*>>(BorderLayout(0, 4)).apply {
-        add(JBScrollPane(queryArea), BorderLayout.CENTER)
-        add(runBar, BorderLayout.SOUTH)
-      }
-      secondComponent = tabs
+    val rightPanel = JBPanel<JBPanel<*>>(BorderLayout(0, 2)).apply {
+      add(tabBar, BorderLayout.NORTH)
+      add(queryTabs, BorderLayout.CENTER)
     }
 
-    val mainSplit = JBSplitter(true, 0.4f).apply {
+    val mainSplit = JBSplitter(true, 0.36f).apply {
       firstComponent = leftSplit
-      secondComponent = rightSplit
+      secondComponent = rightPanel
     }
     add(mainSplit, BorderLayout.CENTER)
 
+    addQueryTab()
     reloadConnections()
   }
+
+  private fun addQueryTab(): QueryTabPanel {
+    tabCounter++
+    val panel = QueryTabPanel(project, { connectionList.selectedValue }, ::clientFor)
+    queryTabs.addTab(CobaltDbBundle.message("db.query.tab.title", tabCounter), panel)
+    queryTabs.selectedComponent = panel
+    connectionList.selectedValue?.let { panel.setQueryText(it.kind.sampleQuery) }
+    return panel
+  }
+
+  private fun closeActiveTab() {
+    if (queryTabs.tabCount <= 1) return
+    val idx = queryTabs.selectedIndex
+    if (idx >= 0) queryTabs.removeTabAt(idx)
+  }
+
+  private fun activeTab(): QueryTabPanel? = queryTabs.selectedComponent as? QueryTabPanel
 
   private fun reloadConnections(selectId: String? = null) {
     connectionModel.clear()
@@ -240,7 +227,7 @@ private class CobaltDbPanel(private val project: Project) : JBPanel<CobaltDbPane
 
   private fun loadItems(config: DbConnectionConfig) {
     val reqId = itemsRequestSeq.incrementAndGet()
-    statusLabel.text = CobaltDbBundle.message("db.toolwindow.status.running")
+    sidebarStatus.text = CobaltDbBundle.message("db.toolwindow.status.running")
     ApplicationManager.getApplication().executeOnPooledThread {
       try {
         val password = store.getPassword(config.id)
@@ -249,54 +236,14 @@ private class CobaltDbPanel(private val project: Project) : JBPanel<CobaltDbPane
           if (itemsRequestSeq.get() != reqId) return@invokeLater
           itemsModel.clear()
           items.forEach(itemsModel::addElement)
-          statusLabel.text = CobaltDbBundle.message("db.toolwindow.status.result", items.size, 0)
+          sidebarStatus.text = CobaltDbBundle.message("db.toolwindow.status.result", items.size, 0)
         }
       } catch (ex: Exception) {
         SwingUtilities.invokeLater {
           if (itemsRequestSeq.get() != reqId) return@invokeLater
-          statusLabel.text = CobaltDbBundle.message("db.toolwindow.status.error", ex.message ?: ex.javaClass.simpleName)
+          sidebarStatus.text = CobaltDbBundle.message("db.toolwindow.status.error", ex.message ?: ex.javaClass.simpleName)
         }
       }
     }
-  }
-
-  private fun runQuery() {
-    val config = connectionList.selectedValue ?: run {
-      statusLabel.text = CobaltDbBundle.message("db.toolwindow.no.connection")
-      return
-    }
-    val query = queryArea.text.trim()
-    if (query.isEmpty()) return
-    val reqId = queryRequestSeq.incrementAndGet()
-    statusLabel.text = CobaltDbBundle.message("db.toolwindow.status.running")
-    ApplicationManager.getApplication().executeOnPooledThread {
-      try {
-        val password = store.getPassword(config.id)
-        val result = clientFor(config.kind).execute(config, password, query)
-        SwingUtilities.invokeLater {
-          if (queryRequestSeq.get() != reqId) return@invokeLater
-          applyResult(result)
-        }
-      } catch (ex: Exception) {
-        val msg = ex.message ?: ex.javaClass.simpleName
-        SwingUtilities.invokeLater {
-          if (queryRequestSeq.get() != reqId) return@invokeLater
-          statusLabel.text = CobaltDbBundle.message("db.toolwindow.status.error", msg)
-          textArea.text = msg
-        }
-      }
-    }
-  }
-
-  private fun applyResult(result: DbQueryResult) {
-    tableModel.setDataVector(
-      result.rows.map { it.toTypedArray() }.toTypedArray(),
-      result.columns.toTypedArray(),
-    )
-    textArea.text = result.rawText ?: buildString {
-      appendLine(result.columns.joinToString("\t"))
-      result.rows.forEach { appendLine(it.joinToString("\t")) }
-    }
-    statusLabel.text = CobaltDbBundle.message("db.toolwindow.status.result", result.rows.size, result.elapsedMs)
   }
 }
