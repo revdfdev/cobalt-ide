@@ -37,16 +37,21 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           path: release-artifacts
+          # The macOS build scripts are an artifact too. They are not a part of the release.
+          pattern: '*-unsigned'
           merge-multiple: true
 
       - name: Generate SHA256SUMS
         run: |
           cd release-artifacts
+          # The .dmg file contains the same application.
+          rm -f -- *.sit *.sit.*
           sha256sum * > SHA256SUMS
 
       - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
           VERSION="${TAG#cobalt/}"
