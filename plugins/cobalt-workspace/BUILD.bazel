@@ -19,15 +19,12 @@ jvm_library(
         ["resources/**/*"],
     ),
     visibility = ["//visibility:public"],
-    runtime_deps = [
-        # do not sort,
-        "//platform/core-ui",
-    ],
     deps = [
         # do not sort,
         "@lib//:kotlin-stdlib",
         "//platform/core-api:core",
         "//platform/core-impl",
+        "//platform/core-ui",
         "//platform/ide-core",
         "//platform/lang-api:lang",
         "//platform/lang-impl",
