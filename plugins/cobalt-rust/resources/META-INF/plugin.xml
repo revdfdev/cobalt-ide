@@ -1,0 +1,47 @@
+<idea-plugin>
+  <id>dev.cobalt.rust</id>
+  <name>Cobalt Rust</name>
+  <category>Languages</category>
+  <description><![CDATA[
+    Native Rust language support for Cobalt: lexer, parser, PSI tree, syntax highlighting,
+    brace matching, commenting, and rust-analyzer LSP integration.
+  ]]></description>
+  <vendor>Cobalt</vendor>
+
+  <dependencies>
+    <module name="intellij.platform.core"/>
+    <module name="intellij.platform.core.impl"/>
+    <module name="intellij.platform.core.ui"/>
+    <module name="intellij.platform.analysis"/>
+    <module name="intellij.platform.editor.ui"/>
+    <module name="intellij.platform.frontend"/>
+    <module name="intellij.platform.ide.core"/>
+    <module name="intellij.platform.lang"/>
+    <module name="intellij.platform.lang.impl"/>
+    <module name="intellij.platform.lsp"/>
+    <module name="intellij.platform.lsp.impl"/>
+    <module name="intellij.platform.util.ui"/>
+  </dependencies>
+
+  <extensions defaultExtensionNs="com.intellij">
+    <fileType name="Rust"
+              language="Rust"
+              extensions="rs"
+              fieldName="INSTANCE"
+              implementationClass="dev.cobalt.rust.RustFileType"/>
+    <lang.parserDefinition language="Rust"
+                           implementationClass="dev.cobalt.rust.parser.RustParserDefinition"/>
+    <lang.syntaxHighlighterFactory language="Rust"
+                                   implementationClass="dev.cobalt.rust.highlighting.RustSyntaxHighlighterFactory"/>
+    <colorSettingsPage implementation="dev.cobalt.rust.highlighting.RustColorSettingsPage"/>
+    <lang.braceMatcher language="Rust"
+                       implementationClass="dev.cobalt.rust.editor.RustBraceMatcher"/>
+    <lang.commenter language="Rust"
+                    implementationClass="dev.cobalt.rust.editor.RustCommenter"/>
+    <notificationGroup id="Cobalt Rust LSP" displayType="BALLOON"/>
+    <platform.lsp.integrationProvider implementation="dev.cobalt.rust.lsp.RustLspIntegrationProvider"/>
+  </extensions>
+
+  <resource-bundle>messages.CobaltRustBundle</resource-bundle>
+  <content namespace="jetbrains"/>
+</idea-plugin>
