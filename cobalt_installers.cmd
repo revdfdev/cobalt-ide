@@ -15,6 +15,12 @@ GOTO :CMDSCRIPT
 set -eu
 root="$(cd "$(dirname "$0")"; pwd)"
 
+# Generate JPS-to-Bazel module records when android/ is present (e.g. in CI),
+# so Bazel recognizes cobalt-customization and plugins/cobalt-go.
+if [ -d "$root/android" ]; then
+  "$root/build/jpsModelToBazelCommunityOnly.cmd"
+fi
+
 exec "$root/build/run_build_target.sh" "$root" //build:cobalt_installers "$@"
 
 :CMDSCRIPT
