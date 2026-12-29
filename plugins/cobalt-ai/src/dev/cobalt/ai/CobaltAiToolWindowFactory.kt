@@ -7,12 +7,14 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.util.SystemInfo
 import com.intellij.openapi.wm.ToolWindow
 import com.intellij.openapi.wm.ToolWindowFactory
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.content.ContentFactory
 import com.intellij.util.ui.JBUI
+import org.jetbrains.plugins.terminal.TerminalToolWindowManager
 import java.awt.BorderLayout
 import java.awt.FlowLayout
 import java.awt.Font
@@ -28,6 +30,7 @@ import javax.swing.JTextArea
 import javax.swing.SwingUtilities
 
 private val ANSI_REGEX = Regex("\u001B\\[[;?0-9]*[ -/]*[@-~]")
+private const val MAX_OUTPUT_CHARS = 200_000
 
 class CobaltAiToolWindowFactory : ToolWindowFactory, DumbAware {
   override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
@@ -48,6 +51,14 @@ class CobaltAiToolWindowFactory : ToolWindowFactory, DumbAware {
       argsBuilder = { prompt -> listOf("-p", prompt) },
     )
 
+    val codexPanel = CobaltAgentPanel(
+      project = project,
+      agentName = CobaltAiBundle.message("ai.tab.codex"),
+      binaryName = "codex",
+      overrideProperty = "cobalt.ai.codex.path",
+      argsBuilder = { prompt -> listOf("exec", prompt) },
+    )
+
     val claudeContent = contentFactory.createContent(claudePanel, CobaltAiBundle.message("ai.tab.claude"), false)
     Disposer.register(claudeContent, claudePanel)
     toolWindow.contentManager.addContent(claudeContent)
@@ -55,6 +66,10 @@ class CobaltAiToolWindowFactory : ToolWindowFactory, DumbAware {
     val agyContent = contentFactory.createContent(antigravityPanel, CobaltAiBundle.message("ai.tab.antigravity"), false)
     Disposer.register(agyContent, antigravityPanel)
     toolWindow.contentManager.addContent(agyContent)
+
+    val codexContent = contentFactory.createContent(codexPanel, CobaltAiBundle.message("ai.tab.codex"), false)
+    Disposer.register(codexContent, codexPanel)
+    toolWindow.contentManager.addContent(codexContent)
   }
 }
 
@@ -80,15 +95,17 @@ private class CobaltAgentPanel(
     toolTipText = CobaltAiBundle.message("ai.prompt.tooltip")
     margin = JBUI.insets(6)
   }
+  private val terminalButton = JButton(CobaltAiBundle.message("ai.button.terminal"))
   private val sendButton = JButton(CobaltAiBundle.message("ai.button.send"))
   private val stopButton = JButton(CobaltAiBundle.message("ai.button.stop")).apply { isEnabled = false }
   private val clearButton = JButton(CobaltAiBundle.message("ai.button.clear"))
   private val activeProcess = AtomicReference<Process?>(null)
 
   init {
-    val header = JPanel(BorderLayout()).apply {
+    val header = JPanel(BorderLayout(4, 0)).apply {
       border = JBUI.Borders.empty(6, 8)
       add(statusLabel, BorderLayout.CENTER)
+      add(terminalButton, BorderLayout.EAST)
     }
 
     val controls = JPanel(FlowLayout(FlowLayout.RIGHT, 4, 0)).apply {
@@ -107,6 +124,7 @@ private class CobaltAgentPanel(
     add(JBScrollPane(outputArea), BorderLayout.CENTER)
     add(inputPanel, BorderLayout.SOUTH)
 
+    terminalButton.addActionListener { openInteractiveTerminal() }
     sendButton.addActionListener { sendPrompt() }
     stopButton.addActionListener { stopProcess() }
     clearButton.addActionListener { outputArea.text = "" }
@@ -202,9 +220,28 @@ private class CobaltAgentPanel(
     }
   }
 
+  private fun openInteractiveTerminal() {
+    val binary = findBinary()
+    if (binary == null) {
+      appendText("\n[${CobaltAiBundle.message("ai.status.missing", binaryName, overrideProperty)}]\n")
+      refreshStatus()
+      return
+    }
+    val command = if (!binary.any { it.isWhitespace() }) binary
+    else if (SystemInfo.isWindows) "\"${binary.replace("\"", "\\\"")}\""
+    else "'${binary.replace("'", "'\"'\"'")}'"
+    val widget = TerminalToolWindowManager.getInstance(project)
+      .createShellWidget(project.basePath, agentName, true, false)
+    widget.sendCommandToExecute(command)
+  }
+
   private fun appendText(text: String) {
     SwingUtilities.invokeLater {
       outputArea.append(text)
+      val len = outputArea.document.length
+      if (len > MAX_OUTPUT_CHARS) {
+        runCatching { outputArea.document.remove(0, len - MAX_OUTPUT_CHARS) }
+      }
       outputArea.caretPosition = outputArea.document.length
     }
   }

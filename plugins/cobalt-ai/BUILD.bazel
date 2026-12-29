@@ -33,6 +33,7 @@ jvm_library(
         "//platform/platform-api:ide",
         "//platform/platform-util-io:ide-util-io",
         "//platform/util:util-ui",
+        "//plugins/terminal",
     ],
 )
 ### auto-generated section `build intellij.cobalt.ai` end

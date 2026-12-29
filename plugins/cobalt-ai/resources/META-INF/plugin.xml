@@ -3,12 +3,13 @@
   <name>Cobalt AI</name>
   <category>Other Tools</category>
   <description><![CDATA[
-    Right-sidebar AI panel for Cobalt hosting Claude Code (claude) and Google Antigravity (agy)
-    directly inside the active project root.
+    Right-sidebar AI panel for Cobalt hosting Claude Code (claude), Google Antigravity (agy),
+    and Codex (codex) with both interactive terminal TUI and quick prompt runner.
   ]]></description>
   <vendor>Cobalt</vendor>
 
   <dependencies>
+    <plugin id="org.jetbrains.plugins.terminal"/>
     <module name="intellij.platform.core"/>
     <module name="intellij.platform.core.impl"/>
     <module name="intellij.platform.core.ui"/>
