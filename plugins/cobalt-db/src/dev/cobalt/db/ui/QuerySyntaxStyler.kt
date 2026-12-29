@@ -3,7 +3,6 @@ package dev.cobalt.db.ui
 import com.intellij.ui.JBColor
 import dev.cobalt.db.model.DbKind
 import java.awt.Color
-import javax.swing.SwingUtilities
 import javax.swing.text.SimpleAttributeSet
 import javax.swing.text.StyleConstants
 import javax.swing.text.StyledDocument
@@ -35,30 +34,28 @@ internal object QuerySyntaxStyler {
   private val commentColor = JBColor(Color(0x6E7789), Color(0x627391))
 
   fun apply(doc: StyledDocument, kind: DbKind?) {
-    SwingUtilities.invokeLater {
-      val text = runCatching { doc.getText(0, doc.length) }.getOrNull() ?: return@invokeLater
-      if (text.length > 20_000) return@invokeLater
+    val text = runCatching { doc.getText(0, doc.length) }.getOrNull() ?: return
+    if (text.length > 20_000) return
 
-      doc.setCharacterAttributes(0, text.length, attrs(defaultColor, bold = false), true)
-      when (kind) {
-        DbKind.MONGODB, DbKind.TYPESENSE, DbKind.ELASTICSEARCH -> {
-          colorMatches(doc, NUMBER_LITERAL, text, attrs(numberColor, bold = false))
-          colorMatches(doc, JSON_BOOL_NULL, text, attrs(keywordColor, bold = true))
-          colorMatches(doc, STRING_LITERAL, text, attrs(stringColor, bold = false))
-          colorMatches(doc, JSON_KEY, text, attrs(keyColor, bold = false))
-        }
-        DbKind.REDIS -> {
-          colorMatches(doc, NUMBER_LITERAL, text, attrs(numberColor, bold = false))
-          colorMatches(doc, STRING_LITERAL, text, attrs(stringColor, bold = false))
-          colorMatches(doc, REDIS_COMMANDS, text, attrs(keywordColor, bold = true))
-        }
-        else -> {
-          colorMatches(doc, NUMBER_LITERAL, text, attrs(numberColor, bold = false))
-          colorMatches(doc, SQL_KEYWORDS, text, attrs(keywordColor, bold = true))
-          colorMatches(doc, STRING_LITERAL, text, attrs(stringColor, bold = false))
-          colorMatches(doc, LINE_COMMENT, text, attrs(commentColor, bold = false))
-          colorMatches(doc, BLOCK_COMMENT, text, attrs(commentColor, bold = false))
-        }
+    doc.setCharacterAttributes(0, text.length, attrs(defaultColor, bold = false), true)
+    when (kind) {
+      DbKind.MONGODB, DbKind.TYPESENSE, DbKind.ELASTICSEARCH -> {
+        colorMatches(doc, NUMBER_LITERAL, text, attrs(numberColor, bold = false))
+        colorMatches(doc, JSON_BOOL_NULL, text, attrs(keywordColor, bold = true))
+        colorMatches(doc, STRING_LITERAL, text, attrs(stringColor, bold = false))
+        colorMatches(doc, JSON_KEY, text, attrs(keyColor, bold = false))
+      }
+      DbKind.REDIS -> {
+        colorMatches(doc, NUMBER_LITERAL, text, attrs(numberColor, bold = false))
+        colorMatches(doc, STRING_LITERAL, text, attrs(stringColor, bold = false))
+        colorMatches(doc, REDIS_COMMANDS, text, attrs(keywordColor, bold = true))
+      }
+      else -> {
+        colorMatches(doc, NUMBER_LITERAL, text, attrs(numberColor, bold = false))
+        colorMatches(doc, SQL_KEYWORDS, text, attrs(keywordColor, bold = true))
+        colorMatches(doc, STRING_LITERAL, text, attrs(stringColor, bold = false))
+        colorMatches(doc, LINE_COMMENT, text, attrs(commentColor, bold = false))
+        colorMatches(doc, BLOCK_COMMENT, text, attrs(commentColor, bold = false))
       }
     }
   }

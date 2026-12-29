@@ -230,18 +230,14 @@ internal class QueryTabPanel(
   }
 
   private fun applyPagination(kind: DbKind, query: String, limit: Int, offset: Int): String {
-    if (offset == 0 && kind != DbKind.SQLITE && kind != DbKind.POSTGRES && kind != DbKind.MYSQL && kind != DbKind.CLICKHOUSE) {
-      return query
-    }
     return when (kind) {
       DbKind.SQLITE, DbKind.POSTGRES, DbKind.MYSQL, DbKind.CLICKHOUSE -> {
         val trimmed = query.trim().trimEnd(';')
-        if (!trimmed.startsWith("SELECT", ignoreCase = true) || offset == 0) query
-        else if (Regex("""\bLIMIT\s+\d+(\s+OFFSET\s+\d+)?\s*$""", RegexOption.IGNORE_CASE).containsMatchIn(trimmed)) {
-          trimmed.replace(Regex("""\bLIMIT\s+\d+(\s+OFFSET\s+\d+)?\s*$""", RegexOption.IGNORE_CASE), "LIMIT $limit OFFSET $offset")
-        } else {
-          "$trimmed LIMIT $limit OFFSET $offset"
-        }
+        if (!trimmed.startsWith("SELECT", ignoreCase = true)) return query
+        val limitClause = if (offset > 0) "LIMIT $limit OFFSET $offset" else "LIMIT $limit"
+        val limitRegex = Regex("""\bLIMIT\s+\d+(\s+OFFSET\s+\d+)?\s*$""", RegexOption.IGNORE_CASE)
+        if (limitRegex.containsMatchIn(trimmed)) trimmed.replace(limitRegex, limitClause)
+        else "$trimmed $limitClause"
       }
       DbKind.MONGODB -> {
         if (!query.contains("\"find\"")) query
@@ -324,11 +320,23 @@ internal class QueryTabPanel(
       statusLabel.text = CobaltDbBundle.message("db.query.saved.empty")
       return
     }
+    val deletePrefix = CobaltDbBundle.message("db.query.saved.delete.prefix")
+    val items = saved.map { it.name } + saved.map { "$deletePrefix${it.name}" }
     JBPopupFactory.getInstance()
-      .createPopupChooserBuilder(saved.map { it.name })
+      .createPopupChooserBuilder(items)
       .setTitle(CobaltDbBundle.message("db.query.saved"))
-      .setItemChosenCallback { name ->
-        saved.firstOrNull { it.name == name }?.let { setQueryText(it.query) }
+      .setItemChosenCallback { chosen ->
+        if (chosen.startsWith(deletePrefix)) {
+          val target = chosen.removePrefix(deletePrefix)
+          ApplicationManager.getApplication().executeOnPooledThread {
+            queryStore.deleteSavedQuery(config.id, target)
+            SwingUtilities.invokeLater {
+              statusLabel.text = CobaltDbBundle.message("db.query.saved.deleted", target)
+            }
+          }
+        } else {
+          saved.firstOrNull { it.name == chosen }?.let { setQueryText(it.query) }
+        }
       }
       .createPopup()
       .showInCenterOf(editor)
@@ -349,11 +357,17 @@ internal class QueryTabPanel(
     } else {
       ResultExporter.toJson(result)
     }
-    try {
-      Files.writeString(path, content, StandardCharsets.UTF_8)
-      statusLabel.text = CobaltDbBundle.message("db.query.exported", path.fileName.toString())
-    } catch (ex: Exception) {
-      statusLabel.text = CobaltDbBundle.message("db.toolwindow.status.error", ex.message ?: ex.javaClass.simpleName)
+    ApplicationManager.getApplication().executeOnPooledThread {
+      try {
+        Files.writeString(path, content, StandardCharsets.UTF_8)
+        SwingUtilities.invokeLater {
+          statusLabel.text = CobaltDbBundle.message("db.query.exported", path.fileName.toString())
+        }
+      } catch (ex: Exception) {
+        SwingUtilities.invokeLater {
+          statusLabel.text = CobaltDbBundle.message("db.toolwindow.status.error", ex.message ?: ex.javaClass.simpleName)
+        }
+      }
     }
   }
 }
