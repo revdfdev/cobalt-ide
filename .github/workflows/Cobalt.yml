@@ -13,7 +13,7 @@ on:
       android_ref:
         description: 'Git ref to check out from JetBrains/android'
         type: string
-        default: 'master'
+        default: '83c9f01c7a01d6d78da135bd5f76db43db83d75a'
         required: false
 
 jobs:
@@ -23,4 +23,4 @@ jobs:
       artifacts_dir: out/cobalt/artifacts
       product: cobalt
       system_properties: ${{ inputs.system_properties }}
-      android_ref: ${{ inputs.android_ref || 'master' }}
+      android_ref: ${{ inputs.android_ref || '83c9f01c7a01d6d78da135bd5f76db43db83d75a' }}

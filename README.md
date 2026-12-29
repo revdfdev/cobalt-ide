@@ -39,7 +39,7 @@ In IntelliJ, **plugins are the native way** — Java, Kotlin, Git, Maven, Gradle
 |---|---|---|---|---|---|
 | **Java / Kotlin** | Upstream IntelliJ Community | Full native | Built-in | Maven, Gradle | Bundled |
 | **Go** | [`plugins/cobalt-go/`](plugins/cobalt-go) | Lexer, parser, PSI, highlighting, braces, commenter | `gopls` | `go` SDK, `go run`/`build`/`test`, `gofmt` | Initial plugin written (unverified by Bazel) |
-| **Rust** | `plugins/cobalt-rust/` | Planned | `rust-analyzer` | `rustup` / Cargo (`run`, `test`, `clippy`, `rustfmt`) | Planned |
+| **Rust** | [`plugins/cobalt-rust/`](plugins/cobalt-rust) | Lexer, parser, PSI, highlighting, braces, commenter | `rust-analyzer` | `rustup` / Cargo (`run`, `test`, `clippy`, `rustfmt`) | Initial plugin written (building in CI) |
 | **Erlang** | `plugins/cobalt-erlang/` | Planned | `elp` (or `erlang_ls`) | OTP SDK, `rebar3` (`compile`, `eunit`, `ct`) | Planned |
 | **React + TS + JS + Node.js/npm** | `plugins/cobalt-web/` | Planned | `typescript-language-server` | Node, npm/pnpm/bun, `package.json` scripts, Vite dev/build | Planned |
 | **OCaml** | `plugins/cobalt-ocaml/` | Planned | `ocamllsp` | `dune` (`build`, `test`, `exec`) | Planned |
@@ -67,10 +67,10 @@ In IntelliJ, **plugins are the native way** — Java, Kotlin, Git, Maven, Gradle
 - [ ] Add `StructureView`, `FoldingBuilder`, and `go run` / `go test` / `go build` run configurations
 
 ### Phase 2 — Rust (`plugins/cobalt-rust/`)
-- [ ] Native lexer, parser, PSI tree, highlighting, color settings, brace matcher, commenter
-- [ ] `rust-analyzer` LSP integration (`cobalt.rust.analyzer.path` override)
-- [ ] Structure view, folding, `Cargo.toml` awareness, and Cargo run/test/clippy configurations
-- [ ] Register module, add `BUILD.bazel`, wire into `CobaltProperties.kt`, add tests
+- [x] Native lexer, parser, PSI tree, highlighting, color settings, brace matcher, commenter
+- [x] `rust-analyzer` LSP integration (`cobalt.rust.analyzer.path` override)
+- [ ] Structure view, folding, `Cargo.toml` awareness, and Cargo run/build configurations
+- [x] Register module, add `BUILD.bazel`, and wire into `CobaltProperties.kt`
 
 ### Phase 3 — Erlang (`plugins/cobalt-erlang/`)
 - [ ] Native lexer, parser, PSI tree (modules, exports, functions, records, macros, attributes), highlighting, editor basics
