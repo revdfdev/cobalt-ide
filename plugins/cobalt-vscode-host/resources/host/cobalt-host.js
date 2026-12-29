@@ -14,9 +14,16 @@ const webviewProviders = new Map();
 const commandHandlers = new Map();
 const messageListeners = new Set();
 const secretCache = new Map();
+const secretRequests = new Map();
+let nextSecretRequest = 1;
+
+// Stdout carries only the protocol. All other output of an extension goes to stderr.
+const writeProtocol = process.stdout.write.bind(process.stdout);
+process.stdout.write = process.stderr.write.bind(process.stderr);
+console.log = console.info = console.debug = (...args) => console.error(...args);
 
 function send(msg) {
-  process.stdout.write(JSON.stringify(msg) + '\n');
+  writeProtocol(JSON.stringify(msg) + '\n');
 }
 
 function log(level, text) {
@@ -104,9 +111,10 @@ const vscode = {
     },
   },
   window: {
-    showInformationMessage: (msg, ...items) => { send({ type: 'notify', level: 'info', text: String(msg) }); return Promise.resolve(items[0]); },
-    showWarningMessage: (msg, ...items) => { send({ type: 'notify', level: 'warn', text: String(msg) }); return Promise.resolve(items[0]); },
-    showErrorMessage: (msg, ...items) => { send({ type: 'notify', level: 'error', text: String(msg) }); return Promise.resolve(items[0]); },
+    // The host has no dialogs yet. `undefined` means that the user made no choice, so an extension never gets a confirmation by default.
+    showInformationMessage: (msg) => { send({ type: 'notify', level: 'info', text: String(msg) }); return Promise.resolve(undefined); },
+    showWarningMessage: (msg) => { send({ type: 'notify', level: 'warn', text: String(msg) }); return Promise.resolve(undefined); },
+    showErrorMessage: (msg) => { send({ type: 'notify', level: 'error', text: String(msg) }); return Promise.resolve(undefined); },
     createOutputChannel: (name) => ({
       name,
       append: (s) => log('info', `[${name}] ${s}`),
@@ -159,7 +167,7 @@ const vscode = {
       catch (err) { log('error', `resolveWebviewView(${viewId}) failed: ${err.stack || err.message}`); }
       return { dispose: () => webviewProviders.delete(viewId) };
     },
-    showQuickPick: async (items) => (Array.isArray(items) && items.length > 0 ? items[0] : undefined),
+    showQuickPick: async () => undefined,
     showInputBox: async () => undefined,
     withProgress: async (_opts, task) => task({ report: () => {} }, { isCancellationRequested: false, onCancellationRequested: () => ({ dispose: () => {} }) }),
     tabGroups: { all: [], activeTabGroup: { tabs: [] }, onDidChangeTabGroups: () => ({ dispose: () => {} }), onDidChangeTabs: () => ({ dispose: () => {} }) },
@@ -215,6 +223,11 @@ rl.on('line', (line) => {
     if (msg.type === 'executeCommand' && commandHandlers.has(msg.id)) {
       Promise.resolve(commandHandlers.get(msg.id)(...(msg.args || []))).catch((err) => log('error', err.stack || err.message));
     }
+    if (msg.type === 'secretValue') {
+      const resolve = secretRequests.get(msg.id);
+      secretRequests.delete(msg.id);
+      if (resolve) resolve(msg.value);
+    }
     for (const listener of messageListeners) listener(msg);
   } catch (err) {
     log('error', `Invalid host RPC line: ${err.message}`);
@@ -227,9 +240,16 @@ const context = {
   extensionUri: vscode.Uri.file(extDir),
   globalStorageUri: vscode.Uri.file(path.join(extDir, '.storage')),
   secrets: {
-    get: (k) => Promise.resolve(secretCache.get(k)),
+    get: (k) => {
+      if (secretCache.has(k)) return Promise.resolve(secretCache.get(k));
+      return new Promise((resolve) => {
+        const id = nextSecretRequest++;
+        secretRequests.set(id, resolve);
+        send({ type: 'secretGet', id, key: k });
+      });
+    },
     store: (k, v) => { secretCache.set(k, v); send({ type: 'secretStore', key: k, value: v }); return Promise.resolve(); },
-    delete: (k) => { secretCache.delete(k); send({ type: 'secretDelete', key: k }); return Promise.resolve(); },
+    delete: (k) => { secretCache.set(k, undefined); send({ type: 'secretDelete', key: k }); return Promise.resolve(); },
     onDidChange: new EventEmitter().event,
   },
   globalState: { get: (_k, d) => d, update: () => Promise.resolve(), keys: () => [] },

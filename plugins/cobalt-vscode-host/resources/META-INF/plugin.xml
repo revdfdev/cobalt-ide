@@ -4,12 +4,13 @@
   <category>Tools</category>
   <description><![CDATA[
     Open VSX / .vsix extension host for Cobalt powered by Bun (or Node fallback) over
-    JSON-RPC, rendering extension sidebar webviews inside JCEF alongside JetBrains' plugin system.
+    JSON-RPC, with one tool window to manage the extensions and one to show their webviews inside JCEF, alongside JetBrains' plugin system.
   ]]></description>
   <vendor>Cobalt</vendor>
 
   <dependencies>
     <plugin id="org.jetbrains.plugins.terminal"/>
+    <module name="intellij.libraries.gson"/>
     <module name="intellij.libraries.jcef"/>
     <module name="intellij.platform.core"/>
     <module name="intellij.platform.core.impl"/>
@@ -25,6 +26,11 @@
   </dependencies>
 
   <extensions defaultExtensionNs="com.intellij">
+    <errorHandler implementation="dev.cobalt.customization.CobaltErrorReportSubmitter"/>
+    <toolWindow id="VSIX Extensions"
+                anchor="right"
+                icon="AllIcons.Nodes.Plugin"
+                factoryClass="dev.cobalt.vscode.ui.VsCodeExtensionsToolWindowFactory"/>
     <toolWindow id="OSS AI Host"
                 anchor="right"
                 icon="AllIcons.Nodes.Plugin"

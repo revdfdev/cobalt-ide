@@ -21,6 +21,7 @@ jvm_library(
     deps = [
         # do not sort,
         "@lib//:kotlin-stdlib",
+        "//libraries/gson",
         "//libraries/jcef",
         "//platform/core-api:core",
         "//platform/core-impl",

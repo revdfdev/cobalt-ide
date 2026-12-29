@@ -1,5 +1,9 @@
 package dev.cobalt.vscode.store
 
+import com.google.gson.JsonElement
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import dev.cobalt.vscode.CobaltVsCodeBundle
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
@@ -21,6 +25,7 @@ data class InstalledVsCodeExtension(
  * strict Zip Slip path validation.
  */
 object VsCodeExtensionStore {
+  private val SAFE_ID = Regex("[A-Za-z0-9][A-Za-z0-9_-]*\\.[A-Za-z0-9][A-Za-z0-9._-]*")
   private const val MAX_EXTRACTED_BYTES = 256L * 1024 * 1024
 
   fun extensionsDir(): Path =
@@ -50,7 +55,9 @@ object VsCodeExtensionStore {
         error("Invalid .vsix package: missing extension/package.json")
       }
       val meta = parsePackageJson(Files.readString(pkgJson, StandardCharsets.UTF_8), extDir)
-      val target = baseDir.resolve(meta.id.replace(Regex("[^A-Za-z0-9._-]"), "_"))
+      // The ID becomes the name of a folder that is deleted first, so an ID such as ".." must not get here.
+      if (!SAFE_ID.matches(meta.id)) error(CobaltVsCodeBundle.message("vscode.error.invalid.id", meta.id))
+      val target = baseDir.resolve(meta.id)
       deleteRecursively(target)
       Files.move(extDir, target)
       return meta.copy(rootDir = target)
@@ -71,16 +78,17 @@ object VsCodeExtensionStore {
   }
 
   private fun parsePackageJson(json: String, rootDir: Path): InstalledVsCodeExtension {
-    val name = extractStringField(json, "name") ?: error("package.json missing name")
-    val publisher = extractStringField(json, "publisher") ?: "local"
-    val displayName = extractStringField(json, "displayName")?.takeIf { !it.startsWith('%') } ?: name
-    val version = extractStringField(json, "version") ?: "0.0.0"
-    val main = extractStringField(json, "main").orEmpty()
-    val viewIds = Regex(""""id"\s*:\s*"([^"]+)"""")
-      .findAll(extractViewsBlock(json))
-      .map { it.groupValues[1] }
+    val pkg = JsonParser.parseString(json).asJsonObject
+    val name = pkg.string("name") ?: error("package.json missing name")
+    val publisher = pkg.string("publisher") ?: "local"
+    val displayName = pkg.string("displayName")?.takeIf { !it.startsWith('%') } ?: name
+    val version = pkg.string("version") ?: "0.0.0"
+    val main = pkg.string("main").orEmpty()
+    val views = (pkg.get("contributes") as? JsonObject)?.get("views") as? JsonObject
+    val viewIds = views?.entrySet().orEmpty()
+      .flatMap { (_, group) -> if (group.isJsonArray) group.asJsonArray.toList() else emptyList() }
+      .mapNotNull { (it as? JsonObject)?.string("id") }
       .distinct()
-      .toList()
     return InstalledVsCodeExtension(
       id = "$publisher.$name",
       displayName = displayName,
@@ -91,23 +99,8 @@ object VsCodeExtensionStore {
     )
   }
 
-  private fun extractStringField(json: String, key: String): String? =
-    Regex(""""$key"\s*:\s*"((?:\\.|[^"\\])*)"""").find(json)?.groupValues?.get(1)
-
-  private fun extractViewsBlock(json: String): String {
-    val m = Regex(""""views"\s*:\s*\{""").find(json) ?: return ""
-    var i = m.range.last + 1
-    var depth = 1
-    val start = i
-    while (i < json.length && depth > 0) {
-      when (json[i]) {
-        '{' -> depth++
-        '}' -> depth--
-      }
-      i++
-    }
-    return if (depth == 0) json.substring(start, i - 1) else ""
-  }
+  private fun JsonObject.string(key: String): String? =
+    get(key)?.takeIf(JsonElement::isJsonPrimitive)?.asString
 
   private fun unzipSafely(zipPath: Path, destDir: Path) {
     val canonicalDest = destDir.toAbsolutePath().normalize()
