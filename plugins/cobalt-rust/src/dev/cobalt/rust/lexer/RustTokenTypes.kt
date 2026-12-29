@@ -11,6 +11,7 @@ class RustTokenType(debugName: String) : IElementType(debugName, RustLanguage) {
 object RustTokenTypes {
   // Comments
   val LINE_COMMENT: IElementType = RustTokenType("LINE_COMMENT")
+  val DOC_COMMENT: IElementType = RustTokenType("DOC_COMMENT")
   val BLOCK_COMMENT: IElementType = RustTokenType("BLOCK_COMMENT")
 
   // Literals & Identifiers
@@ -49,7 +50,7 @@ object RustTokenTypes {
   val HASH: IElementType = RustTokenType("#")
   val OPERATOR: IElementType = RustTokenType("OPERATOR")
 
-  val COMMENTS: TokenSet = TokenSet.create(LINE_COMMENT, BLOCK_COMMENT)
+  val COMMENTS: TokenSet = TokenSet.create(LINE_COMMENT, DOC_COMMENT, BLOCK_COMMENT)
   val STRINGS: TokenSet = TokenSet.create(STRING, RAW_STRING, CHAR)
   val KEYWORDS: TokenSet = TokenSet.create(
     KEYWORD, KW_FN, KW_STRUCT, KW_ENUM, KW_TRAIT, KW_IMPL, KW_MOD, KW_USE, KW_TYPE, KW_CONST, KW_STATIC,

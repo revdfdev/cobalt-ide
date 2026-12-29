@@ -6,12 +6,18 @@ import com.intellij.execution.configurations.PathEnvironmentVariableUtil
 import com.intellij.icons.AllIcons
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
+import com.intellij.openapi.editor.DefaultLanguageHighlighterColors
+import com.intellij.openapi.editor.colors.TextAttributesKey
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.platform.lsp.api.LspClient
 import com.intellij.platform.lsp.api.LspIntegrationProvider
 import com.intellij.platform.lsp.api.ProjectWideLspClientDescriptor
+import com.intellij.platform.lsp.api.customization.LspCustomization
+import com.intellij.platform.lsp.api.customization.LspSemanticTokensCustomizer
+import com.intellij.platform.lsp.api.customization.LspSemanticTokensSupport
 import com.intellij.platform.lsp.api.lsWidget.LspClientWidgetItem
+import com.intellij.psi.PsiFile
 import dev.cobalt.ocaml.OCamlBundle
 import java.util.Collections
 import java.util.WeakHashMap
@@ -34,6 +40,12 @@ class OCamlLspIntegrationProvider : LspIntegrationProvider {
 class OCamlLspServerDescriptor(project: Project) : ProjectWideLspClientDescriptor(project, "OCaml (ocamllsp)") {
   override fun isSupportedFile(file: VirtualFile): Boolean = isOCamlFile(file)
 
+  override fun getLanguageId(file: VirtualFile): String = "ocaml"
+
+  override val lspCustomization: LspCustomization = object : LspCustomization() {
+    override val semanticTokensCustomizer: LspSemanticTokensCustomizer = OCamlSemanticTokensSupport()
+  }
+
   override fun createCommandLine(): GeneralCommandLine {
     val binary = findOCamlLspPath()
     if (binary == null) {
@@ -48,6 +60,30 @@ class OCamlLspServerDescriptor(project: Project) : ProjectWideLspClientDescripto
       throw ExecutionException(msg)
     }
     return GeneralCommandLine(binary)
+  }
+}
+
+private class OCamlSemanticTokensSupport : LspSemanticTokensSupport() {
+  override fun shouldAskServerForSemanticTokens(psiFile: PsiFile): Boolean = true
+
+  override fun getTextAttributesKey(tokenType: String, modifiers: List<String>): TextAttributesKey? = when (tokenType) {
+    "keyword" -> DefaultLanguageHighlighterColors.KEYWORD
+    "type", "struct", "class", "enum" -> DefaultLanguageHighlighterColors.CLASS_NAME
+    "interface" -> DefaultLanguageHighlighterColors.INTERFACE_NAME
+    "typeParameter" -> DefaultLanguageHighlighterColors.CLASS_REFERENCE
+    "function" -> if ("declaration" in modifiers) DefaultLanguageHighlighterColors.FUNCTION_DECLARATION
+                  else DefaultLanguageHighlighterColors.FUNCTION_CALL
+    "method" -> DefaultLanguageHighlighterColors.INSTANCE_METHOD
+    "namespace" -> DefaultLanguageHighlighterColors.CLASS_REFERENCE
+    "parameter" -> DefaultLanguageHighlighterColors.PARAMETER
+    "enumMember" -> DefaultLanguageHighlighterColors.CONSTANT
+    "variable" -> DefaultLanguageHighlighterColors.LOCAL_VARIABLE
+    "comment" -> if ("documentation" in modifiers) DefaultLanguageHighlighterColors.DOC_COMMENT
+                 else DefaultLanguageHighlighterColors.LINE_COMMENT
+    "string" -> DefaultLanguageHighlighterColors.STRING
+    "number" -> DefaultLanguageHighlighterColors.NUMBER
+    "operator" -> DefaultLanguageHighlighterColors.OPERATION_SIGN
+    else -> super.getTextAttributesKey(tokenType, modifiers)
   }
 }
 

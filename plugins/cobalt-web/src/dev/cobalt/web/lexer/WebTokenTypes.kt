@@ -11,6 +11,7 @@ class WebTokenType(debugName: String) : IElementType(debugName, WebLanguage) {
 object WebTokenTypes {
   // Comments
   val LINE_COMMENT: IElementType = WebTokenType("LINE_COMMENT")
+  val DOC_COMMENT: IElementType = WebTokenType("DOC_COMMENT")
   val BLOCK_COMMENT: IElementType = WebTokenType("BLOCK_COMMENT")
 
   // Literals & Identifiers
@@ -46,7 +47,7 @@ object WebTokenTypes {
   val DOT: IElementType = WebTokenType(".")
   val OPERATOR: IElementType = WebTokenType("OPERATOR")
 
-  val COMMENTS: TokenSet = TokenSet.create(LINE_COMMENT, BLOCK_COMMENT)
+  val COMMENTS: TokenSet = TokenSet.create(LINE_COMMENT, DOC_COMMENT, BLOCK_COMMENT)
   val STRINGS: TokenSet = TokenSet.create(STRING, TEMPLATE_STRING)
   val KEYWORDS: TokenSet = TokenSet.create(
     KEYWORD, KW_IMPORT, KW_EXPORT, KW_FUNCTION, KW_CLASS, KW_INTERFACE, KW_TYPE, KW_ENUM, KW_CONST, KW_LET, KW_VAR,

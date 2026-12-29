@@ -67,6 +67,7 @@ class WebLexer : LexerBase() {
   }
 
   private fun lexBlockComment() {
+    val isDoc = peek(2) == '*' && peek(3) != '/'
     var i = tokenStart + 2
     while (i < bufferEnd) {
       if (buffer[i] == '*' && i + 1 < bufferEnd && buffer[i + 1] == '/') {
@@ -76,7 +77,7 @@ class WebLexer : LexerBase() {
       i++
     }
     tokenEnd = i
-    tokenType = WebTokenTypes.BLOCK_COMMENT
+    tokenType = if (isDoc) WebTokenTypes.DOC_COMMENT else WebTokenTypes.BLOCK_COMMENT
   }
 
   private fun lexQuoted(quote: Char, type: IElementType) {

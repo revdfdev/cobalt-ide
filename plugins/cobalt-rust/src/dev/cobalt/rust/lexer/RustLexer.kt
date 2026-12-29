@@ -63,10 +63,12 @@ class RustLexer : LexerBase() {
   }
 
   private fun lexLineComment() {
+    val n2 = peek(2)
+    val isDoc = (n2 == '/' && peek(3) != '/') || n2 == '!'
     var i = tokenStart + 2
     while (i < bufferEnd && buffer[i] != '\n') i++
     tokenEnd = i
-    tokenType = RustTokenTypes.LINE_COMMENT
+    tokenType = if (isDoc) RustTokenTypes.DOC_COMMENT else RustTokenTypes.LINE_COMMENT
   }
 
   private fun lexBlockComment() {
