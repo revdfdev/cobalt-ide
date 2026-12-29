@@ -14,6 +14,8 @@ object CobaltInstallersBuildTarget {
     useCompiledClassesFromProjectOutput = false
     buildStepsToSkip += BuildOptions.MAC_SIGN_STEP
     buildStepsToSkip += BuildOptions.WIN_SIGN_STEP
+    // Avoids upstream AppUIUtil.removeTraceConsents crash on immutable empty consents during headless traverseUI.
+    buildStepsToSkip += BuildOptions.SEARCHABLE_OPTIONS_INDEX_STEP
     if (OsFamily.currentOs == OsFamily.MACOS) {
       buildStepsToSkip += BuildOptions.WINDOWS_EXE_INSTALLER_STEP
     }
