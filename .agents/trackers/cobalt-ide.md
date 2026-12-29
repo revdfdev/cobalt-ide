@@ -49,6 +49,8 @@ Push `origin/master` (13 commits including icons, themes, LSP semantic tokens, `
 - Replace built-in VCS with `plugins/cobalt-vcs/` embedding `gitui` (Rust Git TUI) via `pty4j` — instant even on huge repos like `intellij-community` and zero IntelliJ Git lag; rejected `lazygit` and building a separate custom Git GUI from scratch.
 - Add `cobalt-db` (SQL, MongoDB, Redis/DragonflyDB), two-tone Brackets/Sublime-style themes, and VS Code-style `cobalt-workspace` as bundled plugins inside Cobalt — rejected relying only on external standalone apps or IntelliJ's `Project Structure → Modules` dialog.
 - Build `plugins/cobalt-ai/` as a dedicated right-sidebar AI tool window hosting `claude` and `agy` directly in the project root — `com.intellij.ml.llm` is not bundled in `intellij-community`, so relying on JetBrains AI -> Settings -> Agents does not work out of the box.
+- Upstream sync cadence: merge from `JetBrains/intellij-community` **monthly** or on each **IntelliJ Community release**; after each merge, update `android_ref` in `.github/workflows/Cobalt.yml`, re-check `cobaltRemovedPlugins` in `CobaltProperties.kt`, and run `Cobalt.yml` green before adding features.
+- Release versioning: public tag **`cobalt/v0.1.0`** (moving to `v1.0.0` after signing + Apache 2.0 `LICENSE.txt` swap); internal `CobaltApplicationInfo.xml` keeps `2027.1` / `CB-271` to track the IntelliJ base.
 
 ## Risks
 - Removing a bundled plugin that a kept plugin depends on can fail plugin verification or startup → handled in slice 2 by CI verification of `Cobalt.yml`.

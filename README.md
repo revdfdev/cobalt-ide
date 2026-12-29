@@ -153,9 +153,17 @@ Cobalt connects to open binaries on `PATH` (each overridable via JVM system prop
 
 ---
 
-## Build & Releases
+## Build, Versioning & Upstream Sync
 
-Trigger the **Cobalt IDE** workflow ([`Cobalt.yml`](.github/workflows/Cobalt.yml)) via `workflow_dispatch` or push a tag matching `cobalt/v*` (recommended first public tag: **`cobalt/v0.1.0`**).
+Trigger the **Cobalt IDE** workflow ([`Cobalt.yml`](.github/workflows/Cobalt.yml)) via `workflow_dispatch` or push a tag matching `cobalt/v*`.
+
+- **Release versioning:** tag public releases as **`cobalt/v0.1.0`** (then `v0.2.0`, `v1.0.0`, etc.).
+- **Internal build version:** `CobaltApplicationInfo.xml` keeps `2027.1` / `CB-271` to track the underlying IntelliJ Community snapshot.
+- **Upstream sync cadence:** sync from `JetBrains/intellij-community` **once a month** or on each **IntelliJ Community release**:
+  1. Merge upstream into `master` (Cobalt's code is isolated in `cobalt-customization/`, `build/cobalt-images/`, `CobaltProperties.kt`, and `plugins/cobalt-*/`).
+  2. Update `android_ref` in [`.github/workflows/Cobalt.yml`](.github/workflows/Cobalt.yml) to match the upstream snapshot.
+  3. Check `cobaltRemovedPlugins` in [`CobaltProperties.kt`](build/src/org/jetbrains/intellij/build/CobaltProperties.kt) in case a kept plugin starts depending on a removed one.
+  4. Verify **`Cobalt.yml`** is green before building new features.
 
 Artifacts are produced for:
 - **Linux** (`.tar.gz`)
