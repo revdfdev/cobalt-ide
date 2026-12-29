@@ -46,11 +46,12 @@ object CobaltWorkspaceManager {
     return result
   }
 
-  fun isContentRoot(project: Project, file: VirtualFile): Boolean {
+  /** `true` only for a folder that [addFolder] attached. The folders of the project itself must stay. */
+  fun isAddedFolder(project: Project, file: VirtualFile): Boolean {
     if (!file.isDirectory) return false
     val target = normalizePath(file.path)
     return ModuleManager.getInstance(project).modules.any { module ->
-      ModuleRootManager.getInstance(module).contentRoots.any { normalizePath(it.path) == target }
+      isWorkspaceModule(project, module) && ModuleRootManager.getInstance(module).contentRoots.any { normalizePath(it.path) == target }
     }
   }
 
@@ -63,9 +64,7 @@ object CobaltWorkspaceManager {
     if (alreadyAttached) return false
 
     val moduleName = uniqueModuleName(project, dir.name)
-    val workspaceDir = project.basePath?.let { Path.of(it, ".idea", "cobalt-workspace") }
-      ?: Path.of(System.getProperty("java.io.tmpdir"), "cobalt-workspace")
-    val moduleFilePath = workspaceDir.resolve("$moduleName.iml")
+    val moduleFilePath = workspaceDir(project).resolve("$moduleName.iml")
     Files.createDirectories(moduleFilePath.parent)
 
     WriteAction.run<RuntimeException> {
@@ -86,6 +85,7 @@ object CobaltWorkspaceManager {
     val target = normalizePath(dir.path)
     val matches = mutableListOf<Pair<Module, String>>()
     for (module in ModuleManager.getInstance(project).modules) {
+      if (!isWorkspaceModule(project, module)) continue
       for (entry in ModuleRootManager.getInstance(module).contentEntries) {
         val entryFile = entry.file ?: continue
         if (normalizePath(entryFile.path) == target) {
@@ -159,6 +159,13 @@ object CobaltWorkspaceManager {
       ?.createNotification(CobaltWorkspaceBundle.message("workspace.notification.title"), message, type)
       ?.notify(project)
   }
+
+  private fun workspaceDir(project: Project): Path =
+    project.basePath?.let { Path.of(it, ".idea", "cobalt-workspace") }
+    ?: Path.of(System.getProperty("java.io.tmpdir"), "cobalt-workspace")
+
+  private fun isWorkspaceModule(project: Project, module: Module): Boolean =
+    Path.of(normalizePath(module.moduleFilePath)).startsWith(normalizePath(workspaceDir(project).toString()))
 
   private fun uniqueModuleName(project: Project, baseName: String): String {
     val manager = ModuleManager.getInstance(project)

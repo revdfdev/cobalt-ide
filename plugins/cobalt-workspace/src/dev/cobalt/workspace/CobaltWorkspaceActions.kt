@@ -46,7 +46,7 @@ class RemoveFolderFromWorkspaceAction : AnAction() {
   override fun update(e: AnActionEvent) {
     val project = e.project
     val file = e.getData(CommonDataKeys.VIRTUAL_FILE)
-    e.presentation.isEnabledAndVisible = project != null && file != null && CobaltWorkspaceManager.isContentRoot(project, file)
+    e.presentation.isEnabledAndVisible = project != null && file != null && CobaltWorkspaceManager.isAddedFolder(project, file)
   }
 
   override fun actionPerformed(e: AnActionEvent) {
