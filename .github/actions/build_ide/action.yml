@@ -74,6 +74,17 @@ runs:
       shell: bash
       # language=bash
       run: docker build . --target ${{inputs.product}} --tag ${{inputs.product}}
+    - name: Limit memory
+      shell: bash
+      # language=bash
+      run: |
+        # The Bazel server and the compile worker can each take 10 GB, and the hosted runner has 16 GB.
+        cat > .bazelrc-user.bazelrc <<'RC'
+        startup --host_jvm_args=-Xmx6g
+        common --jobs=4
+        common --worker_max_multiplex_instances=JvmCompile=3
+        RC
+        free -h
     - name: Build
       shell: bash
       # language=bash
