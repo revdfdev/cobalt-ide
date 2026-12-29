@@ -1,12 +1,12 @@
 # Cobalt IDE — Keep, Remove, Replace Tracker
-Progress: tests 0/12 · review 0/12 · e2e 12/12 · staging 0/12        Active slice: 1
+Progress: tests 0/12 · review 0/12 · e2e 12/12 · staging 0/12        Active slice: 8
 
 ## Goal
-Build a lean, custom-branded polyglot IDE (`Cobalt`, `revdfdev/cobalt-ide`) on IntelliJ IDEA Community: keep core JVM/platform tools and `intellij.webp`, remove unused bundled bloat and built-in JetBrains AI (keeping Claude Code & Antigravity installable), add native hybrid plugins for Go, Rust, Erlang, React/TS/JS/Node.js, OCaml, and C/C++, add two-tone Brackets/Sublime-style Cobalt themes, add VS Code-style multi-folder workspaces (`cobalt-workspace`), replace built-in VCS with `cobalt-vcs`, and add a native database plugin (`cobalt-db`: SQLite, PostgreSQL, MySQL, MongoDB, Redis/DragonflyDB).
+Build a lean, custom-branded polyglot IDE (`Cobalt`, `revdfdev/cobalt-ide`) on IntelliJ IDEA Community: keep core JVM/platform tools and `intellij.webp`, remove unused bundled bloat and Ultimate promos, add native hybrid plugins for Go, Rust, Erlang, full Web (HTML, CSS/SCSS/SASS/LESS, ES6, TS, React, Node.js, Express, Vite, Next.js, NestJS, Vue, Svelte), OCaml, and C/C++, add two-tone Brackets/Sublime-style Cobalt themes, add VS Code-style multi-folder workspaces (`cobalt-workspace`), replace built-in VCS with `cobalt-vcs` (`gitui`), add a pure-Kotlin database workbench (`cobalt-db`: SQLite, PostgreSQL, MySQL, MongoDB, Redis/DragonflyDB, ClickHouse, ScyllaDB/Cassandra, Typesense, Elasticsearch), add a 4-field Run Configuration panel (`cobalt-run`), and add an Open VSX / `.vsix` extension host (`cobalt-vscode-host`).
 
 ## Boundary   (approved by the user; changes need a new approval)
-Changes: `cobalt-customization/`, `build/cobalt-images/`, `build/src/org/jetbrains/intellij/build/CobaltProperties.kt`, `build/src/CobaltInstallersBuildTarget.kt`, `cobalt_installers.cmd`, `Dockerfile`, `.github/workflows/Cobalt.yml`, `.github/actions/build_ide/action.yml`, `.github/workflows/ide_build_and_upload.yml`, `plugins/cobalt-{go,rust,erlang,web,ocaml,cpp,vcs,db,workspace}/`, `.idea/modules.xml`, `README.md`.
-Reaches: `CobaltProperties.kt` bundled plugin list (`.removing(...)` and `.addAll(...)`), `additionalVmOptions` (JetBrains AI suppression), `ideaCommunityWindowsCustomizer` overrides (`uninstallFeedbackUrl`).
+Changes: `cobalt-customization/`, `build/cobalt-images/`, `build/src/org/jetbrains/intellij/build/CobaltProperties.kt`, `build/src/CobaltInstallersBuildTarget.kt`, `cobalt_installers.cmd`, `Dockerfile`, `.github/workflows/Cobalt.yml`, `.github/actions/build_ide/action.yml`, `.github/workflows/ide_build_and_upload.yml`, `plugins/cobalt-{go,rust,erlang,web,ocaml,cpp,ai,vcs,db,workspace,run,vscode-host}/`, `.idea/modules.xml`, `README.md`.
+Reaches: `CobaltProperties.kt` bundled plugin list (`.removeAll(...)` and `.addAll(...)`), `additionalVmOptions` (AI promo + Ultimate promo hint suppression), `ideaCommunityWindowsCustomizer` overrides (`uninstallFeedbackUrl`).
 Stays the same: upstream `platform/`, `community-resources/`, `IdeaCommunityProperties`, `AndroidStudioProperties`, `IntelliJ_IDEA.yml`, `PyCharm.yml`, `intellij.webp`, Java/Kotlin/Maven/Gradle/JUnit, Terminal, JSON, YAML, TOML, Shell, Markdown, HTML tools, EditorConfig, Properties, TextMate, MCP server.
 
 ## Traceability
@@ -37,7 +37,7 @@ Stays the same: upstream `platform/`, `community-resources/`, `IdeaCommunityProp
 8. Add Redis / DragonflyDB support to `plugins/cobalt-db/` → R9
 
 ## Next step
-Wait for GitHub Actions run `52512693619` to finish, then start slice 2 (bloat removal, AI suppression, `uninstallFeedbackUrl`), slice 3 (two-tone Cobalt themes), slice 4 (`cobalt-workspace`), and slice 5 (`cobalt-vcs` embedding `gitui`).
+Push `origin/master` (13 commits including icons, themes, LSP semantic tokens, `cobalt-workspace`, `cobalt-vcs`, `cobalt-db` with 9 engines + full query workbench, full Web stack upgrade, `cobalt-run`, and `cobalt-vscode-host`) and run GitHub Actions `Cobalt.yml` to verify compilation and packaging.
 
 ## Decisions
 - Product name `Cobalt` with separate `cobalt-customization/` module and `CobaltProperties.kt` (mirrors `AndroidStudioProperties`) — keeps upstream merges clean; rejected editing `community-resources/` directly.
@@ -65,8 +65,8 @@ Wait for GitHub Actions run `52512693619` to finish, then start slice 2 (bloat r
 - D7, P3, parked by user: `Dockerfile` uses unpinned `ubuntu:22.04` for public GitHub runner compatibility.
 
 ## Proposed scope
-- Simple shared Cobalt Run Configuration UI across all 6 languages: auto-detects `go.mod`, `Cargo.toml`, `rebar.config`, `package.json`/Vite, `dune-project`, and `CMakeLists.txt`/`Makefile`; 4 plain fields max (Action dropdown, live read-only command preview, Working directory, collapsed Args/Env), inline help text, missing-tool install hints, and gutter Run buttons on `main()` and `package.json` scripts.
-- Native language polish layer across all 6 plugins: New File actions + File Templates, `FoldingBuilder`, `StructureView`, `QuoteHandler` / Enter handlers, Live Templates, external formatters (`gofmt`, `rustfmt`, `prettier`, `clang-format`, `ocamlformat`, `rebar3 fmt`), and New Project Wizard templates.
-- Cassandra / ScyllaDB (CQL) support in `plugins/cobalt-db/` if the user later adopts them.
+- `cobalt-vscode-host` follow-ups: convert VS Code `contributes.themes` JSON into Cobalt editor `.xml` color schemes, and wire `.tmLanguage.json` grammars from Open VSX extensions into IntelliJ's bundled `textmate` plugin for languages Cobalt does not bundle (e.g. Zig, Elixir, PHP).
+- `cobalt-vscode-host` iteration against real Claude Code, Codex, and Antigravity `.vsix` extensions (additional `vscode.*` APIs, OAuth `cobalt://` callbacks, `asWebviewUri` local resource server).
+- Native language polish layer for Go, Rust, Erlang, OCaml, and C/C++: New File actions + templates (Web already done), `FoldingBuilder`, `StructureView`, `QuoteHandler` / Enter handlers, Live Templates, and external formatters (`gofmt`, `rustfmt`, `prettier`, `clang-format`, `ocamlformat`, `rebar3 fmt`).
 - Bundling Android Studio modules (`intellij.android.*`) if the user later chooses to ship Android built-in.
-- Release signing and publishing for Linux `.tar.gz`, Windows `.exe`, and macOS `.dmg`.
+- Release signing and replacing `LICENSE.txt` with Apache 2.0 + own terms before any public distribution.
