@@ -3,6 +3,7 @@ package dev.cobalt.vcs
 import com.intellij.execution.configurations.PathEnvironmentVariableUtil
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
+import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ModuleRootManager
@@ -17,6 +18,8 @@ object CobaltGitUiLauncher {
   fun findGitUi(): String? {
     val explicit = System.getProperty("cobalt.vcs.gitui.path")
     if (!explicit.isNullOrBlank()) return explicit
+    val bundled = Path.of(PathManager.getBinPath(), if (SystemInfo.isWindows) "gitui.exe" else "gitui")
+    if (Files.isRegularFile(bundled)) return bundled.toString()
     return PathEnvironmentVariableUtil.findFirst("gitui")?.toString()
   }
 
@@ -64,7 +67,8 @@ object CobaltGitUiLauncher {
   private fun quoteCommand(binary: String): String {
     if (!binary.any { it.isWhitespace() }) return binary
     return if (SystemInfo.isWindows) {
-      "\"${binary.replace("\"", "\\\"")}\""
+      // PowerShell only prints a quoted path. This form starts the program in PowerShell and in cmd.
+      "cmd /c \"$binary\""
     } else {
       "'${binary.replace("'", "'\"'\"'")}'"
     }

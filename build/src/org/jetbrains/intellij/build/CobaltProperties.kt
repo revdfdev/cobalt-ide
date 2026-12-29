@@ -1,6 +1,7 @@
 // Copyright 2000-2026 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package org.jetbrains.intellij.build
 
+import com.intellij.platform.buildScripts.licenses.COMMUNITY_LICENSES_LIST
 import kotlinx.collections.immutable.persistentListOf
 import org.jetbrains.intellij.build.BuildPaths.Companion.COMMUNITY_ROOT
 import org.jetbrains.intellij.build.impl.createBuildContext
@@ -78,6 +79,7 @@ open class CobaltProperties(private val communityHomeDir: Path) : IdeaCommunityP
         ),
       )
 
+    allLibraryLicenses = COMMUNITY_LICENSES_LIST + GITUI_LICENSE
     productLayout.buildAllCompatiblePlugins = false
     baseDownloadUrl = "https://github.com/revdfdev/cobalt-ide/releases"
     buildSourcesArchive = false
@@ -89,6 +91,9 @@ open class CobaltProperties(private val communityHomeDir: Path) : IdeaCommunityP
 
   override val baseFileName: String
     get() = "cobalt"
+
+  override fun additionalOsSpecificFiles(os: OsFamily, arch: JvmArchitecture): List<OsSpecificDistFile> =
+    super.additionalOsSpecificFiles(os, arch) + gituiDistFiles(os, arch)
 
   override fun createWindowsCustomizer(projectHome: Path): WindowsDistributionCustomizer =
     ideaCommunityWindowsCustomizer(communityHomeDir) {
@@ -103,11 +108,13 @@ open class CobaltProperties(private val communityHomeDir: Path) : IdeaCommunityP
       urlSchemes = listOf("cobalt")
       bundleIdentifier = "dev.cobalt.ide"
       rootDirectoryName { _, _ -> "Cobalt.app" }
+      extraExecutables = persistentListOf("bin/gitui")
     }
 
   override fun createLinuxCustomizer(projectHome: Path): LinuxDistributionCustomizer =
     ideaCommunityLinuxCustomizer(communityHomeDir) {
       rootDirectoryName { _, _ -> "cobalt" }
+      extraExecutables = persistentListOf("bin/gitui")
     }
 
   override fun getSystemSelector(appInfo: ApplicationInfoProperties, buildNumber: String): String {

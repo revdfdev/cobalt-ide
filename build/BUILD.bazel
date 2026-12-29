@@ -17,6 +17,8 @@ load(":intellij_add_opens_test.bzl", "intellij_add_opens_test_suite")
 load(":jps_modules_test.bzl", "jps_modules_test_suite")
 load(":tests-options.bzl", "jps_test")
 
+# Modified by the Cobalt project.
+
 # The macOS app icons that the `platform_resources` component of a split distribution places in
 # `Contents/Resources`. The plan generator names each file. The export precedes every rule that names the files.
 exports_files(
@@ -435,6 +437,7 @@ jvm_library(
         "//build/tasks",
         "//libraries/opentelemetry",
         "//platform/build-scripts/downloader",
+        "//platform/build-scripts/licenses",
         "@community//build:zip",
         "//libraries/maven-resolver-provider",
     ],
