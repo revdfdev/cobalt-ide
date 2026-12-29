@@ -37,7 +37,7 @@ Stays the same: upstream `platform/`, `community-resources/`, `IdeaCommunityProp
 8. Add Redis / DragonflyDB support to `plugins/cobalt-db/` → R9
 
 ## Next step
-Wait for GitHub Actions run `52507003157` to finish, then confirm the `cobalt-vcs` approach (`lazygit`/`gitui` embedded via `pty4j` vs native GUI) before starting slices 2–5.
+Wait for GitHub Actions run `52512693619` to finish, then start slice 2 (bloat removal, AI suppression, `uninstallFeedbackUrl`), slice 3 (two-tone Cobalt themes), slice 4 (`cobalt-workspace`), and slice 5 (`cobalt-vcs` embedding `gitui`).
 
 ## Decisions
 - Product name `Cobalt` with separate `cobalt-customization/` module and `CobaltProperties.kt` (mirrors `AndroidStudioProperties`) — keeps upstream merges clean; rejected editing `community-resources/` directly.
@@ -46,7 +46,8 @@ Wait for GitHub Actions run `52507003157` to finish, then confirm the `cobalt-vc
 - Installer CI (`Cobalt.yml`) runs no unit tests (`includingTestsInModules = emptyList()`) — user decision to keep full CI builds fast and off-machine.
 - Keep `intellij.webp`, skip bundling Spring Boot/Ktor plugins (standard Maven/Gradle already works), defer Android (`android/` checkout pinned in CI only for `jpsModelToBazel`).
 - Keep upstream `intellij_idea` and `pycharm` stages in `Dockerfile` — avoids merge conflicts with upstream.
-- Replace built-in VCS, add `cobalt-db` (SQL, MongoDB, Redis/DragonflyDB), add two-tone Brackets/Sublime-style themes, and add VS Code-style `cobalt-workspace` as bundled plugins inside Cobalt — rejected relying only on external standalone apps or IntelliJ's `Project Structure → Modules` dialog.
+- Replace built-in VCS with `plugins/cobalt-vcs/` embedding `gitui` (Rust Git TUI) via `pty4j` — instant even on huge repos like `intellij-community` and zero IntelliJ Git lag; rejected `lazygit` and building a separate custom Git GUI from scratch.
+- Add `cobalt-db` (SQL, MongoDB, Redis/DragonflyDB), two-tone Brackets/Sublime-style themes, and VS Code-style `cobalt-workspace` as bundled plugins inside Cobalt — rejected relying only on external standalone apps or IntelliJ's `Project Structure → Modules` dialog.
 - Suppress built-in JetBrains AI (`com.intellij.ml.llm`) while keeping Marketplace plugins (Claude Code, Antigravity) usable.
 
 ## Risks
