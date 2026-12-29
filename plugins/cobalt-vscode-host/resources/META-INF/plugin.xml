@@ -1,6 +1,6 @@
 <idea-plugin>
   <id>dev.cobalt.vscode.host</id>
-  <name>Cobalt VS Code Host</name>
+  <name>OSS AI Host</name>
   <category>Tools</category>
   <description><![CDATA[
     Open VSX / .vsix extension host for Cobalt powered by Bun (or Node fallback) over
@@ -24,7 +24,7 @@
   </dependencies>
 
   <extensions defaultExtensionNs="com.intellij">
-    <toolWindow id="VS Code Host"
+    <toolWindow id="OSS AI Host"
                 anchor="right"
                 icon="AllIcons.Nodes.Plugin"
                 factoryClass="dev.cobalt.vscode.ui.VsCodeHostToolWindowFactory"/>
