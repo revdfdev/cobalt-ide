@@ -65,6 +65,7 @@ Push `origin/master` (13 commits including icons, themes, LSP semantic tokens, `
 - D7, P3, parked by user: `Dockerfile` uses unpinned `ubuntu:22.04` for public GitHub runner compatibility.
 
 ## Proposed scope
+- `plugins/cobalt-devops/`: DevOps & Observability panel — **Docker / Compose** (containers, start/stop/restart, logs, exec), **Kubernetes / Helm** (contexts, namespaces, pods/deployments/services, logs, `port-forward`, exec, `yaml-language-server` / `helm_ls`), **Terraform** (`terraform-ls`), and **Grafana / Prometheus / Loki** HTTP query tab (PromQL, LogQL, dashboard links).
 - `plugins/cobalt-debug/`: single Debug Adapter Protocol (DAP) plugin plugged into IntelliJ's built-in XDebugger UI (breakpoints, step over/into/out, call stack, variables, watches, debug console) for **Go** (`dlv dap`), **Rust / C / C++** (`lldb-dap`), and **Node.js / JS / TS / React** (`js-debug`), alongside the already-bundled JVM debugger for Java and Kotlin.
 - `cobalt-vscode-host` follow-ups: convert VS Code `contributes.themes` JSON into Cobalt editor `.xml` color schemes, and wire `.tmLanguage.json` grammars from Open VSX extensions into IntelliJ's bundled `textmate` plugin for languages Cobalt does not bundle (e.g. Zig, Elixir, PHP).
 - `cobalt-vscode-host` iteration against real Claude Code, Codex, and Antigravity `.vsix` extensions (additional `vscode.*` APIs, OAuth `cobalt://` callbacks, `asWebviewUri` local resource server).
