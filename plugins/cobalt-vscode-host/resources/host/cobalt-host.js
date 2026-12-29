@@ -8,6 +8,7 @@ const readline = require('readline');
 const extDir = process.env.COBALT_EXT_DIR;
 const extMain = process.env.COBALT_EXT_MAIN;
 const workspaceRoot = process.env.COBALT_WORKSPACE_ROOT || process.cwd();
+const webviewBaseUrl = process.env.COBALT_WEBVIEW_BASE_URL || '';
 
 const webviewProviders = new Map();
 const commandHandlers = new Map();
@@ -38,8 +39,50 @@ class EventEmitter {
   dispose() { this._listeners = []; }
 }
 
+class Disposable {
+  constructor(fn) { this._fn = fn; }
+  dispose() { if (typeof this._fn === 'function') this._fn(); }
+}
+
+class CancellationTokenSource {
+  constructor() {
+    this._emitter = new EventEmitter();
+    this.token = { isCancellationRequested: false, onCancellationRequested: this._emitter.event };
+  }
+  cancel() { this.token.isCancellationRequested = true; this._emitter.fire(); }
+  dispose() { this._emitter.dispose(); }
+}
+
+class Position { constructor(line, character) { this.line = line; this.character = character; } }
+class Range { constructor(start, end) { this.start = start; this.end = end; } }
+class Selection extends Range { constructor(anchor, active) { super(anchor, active); this.anchor = anchor; this.active = active; } }
+class ThemeColor { constructor(id) { this.id = id; } }
+
+function toWebviewUrl(uri) {
+  if (!webviewBaseUrl || !extDir) return uri;
+  const fsPath = uri && (uri.fsPath || String(uri));
+  if (!fsPath) return uri;
+  const rel = path.relative(extDir, fsPath).replace(/\\/g, '/');
+  if (rel.startsWith('..')) return uri;
+  const url = `${webviewBaseUrl}/${rel.split('/').map(encodeURIComponent).join('/')}`;
+  return { scheme: 'http', path: rel, fsPath, toString: () => url };
+}
+
 const vscode = {
   EventEmitter,
+  Disposable,
+  CancellationTokenSource,
+  Position,
+  Range,
+  Selection,
+  ThemeColor,
+  ConfigurationTarget: { Global: 1, Workspace: 2, WorkspaceFolder: 3 },
+  StatusBarAlignment: { Left: 1, Right: 2 },
+  ProgressLocation: { SourceControl: 1, Window: 10, Notification: 15 },
+  extensions: {
+    all: [],
+    getExtension: () => undefined,
+  },
   Uri: {
     file: (fsPath) => ({ scheme: 'file', fsPath, path: fsPath, toString: () => `file://${fsPath}` }),
     parse: (s) => ({ scheme: s.split(':')[0] || 'file', fsPath: s.replace(/^file:\/\//, ''), path: s, toString: () => s }),
@@ -88,8 +131,8 @@ const vscode = {
       const webview = {
         options: {},
         html: '',
-        asWebviewUri: (uri) => uri,
-        cspSource: "'self' 'unsafe-inline' 'unsafe-eval' data: http://127.0.0.1:*",
+        asWebviewUri: toWebviewUrl,
+        cspSource: "'self' 'unsafe-inline' 'unsafe-eval' data: blob: http://127.0.0.1:*",
         onDidReceiveMessage: emitter.event,
         postMessage: (message) => { send({ type: 'webviewPostMessage', viewId, message }); return Promise.resolve(true); },
       };
@@ -116,6 +159,10 @@ const vscode = {
       catch (err) { log('error', `resolveWebviewView(${viewId}) failed: ${err.stack || err.message}`); }
       return { dispose: () => webviewProviders.delete(viewId) };
     },
+    showQuickPick: async (items) => (Array.isArray(items) && items.length > 0 ? items[0] : undefined),
+    showInputBox: async () => undefined,
+    withProgress: async (_opts, task) => task({ report: () => {} }, { isCancellationRequested: false, onCancellationRequested: () => ({ dispose: () => {} }) }),
+    tabGroups: { all: [], activeTabGroup: { tabs: [] }, onDidChangeTabGroups: () => ({ dispose: () => {} }), onDidChangeTabs: () => ({ dispose: () => {} }) },
     onDidChangeActiveTextEditor: () => ({ dispose: () => {} }),
     activeTextEditor: undefined,
   },
@@ -126,6 +173,14 @@ const vscode = {
       has: () => false,
       update: () => Promise.resolve(),
     }),
+    findFiles: async () => [],
+    getWorkspaceFolder: () => ({ uri: vscode.Uri.file(workspaceRoot), name: path.basename(workspaceRoot), index: 0 }),
+    openTextDocument: async (uriOrPath) => {
+      const p = typeof uriOrPath === 'string' ? uriOrPath : (uriOrPath && uriOrPath.fsPath) || '';
+      const text = p && fs.existsSync(p) ? await fs.promises.readFile(p, 'utf8') : '';
+      return { uri: vscode.Uri.file(p), fileName: p, getText: () => text, lineCount: text.split('\n').length };
+    },
+    applyEdit: async () => true,
     onDidChangeConfiguration: () => ({ dispose: () => {} }),
     fs: {
       readFile: async (uri) => fs.promises.readFile(uri.fsPath || String(uri)),
@@ -136,6 +191,8 @@ const vscode = {
   env: {
     appName: 'Cobalt',
     uriScheme: 'cobalt',
+    language: 'en',
+    machineId: 'cobalt-local',
     openExternal: (uri) => { send({ type: 'openExternal', url: String(uri) }); return Promise.resolve(true); },
     clipboard: {
       readText: () => Promise.resolve(''),

@@ -41,6 +41,8 @@ class VsCodeHostRunner(
   private var activeHandler: OSProcessHandler? = null
   @Volatile
   private var writer: BufferedWriter? = null
+  @Volatile
+  private var webviewServer: VsCodeWebviewServer? = null
   private val stdoutBuffer = StringBuilder()
 
   fun findRuntime(): String? {
@@ -54,12 +56,15 @@ class VsCodeHostRunner(
     stop()
     val runtime = findRuntime() ?: error(CobaltVsCodeBundle.message("vscode.status.runtime.missing"))
     val hostScript = extractHostScript()
+    val server = VsCodeWebviewServer(ext.rootDir)
+    webviewServer = server
     val cmd = GeneralCommandLine(runtime, hostScript.toString())
       .withWorkDirectory(project.basePath ?: ext.rootDir.toString())
       .withCharset(StandardCharsets.UTF_8)
       .withEnvironment("COBALT_EXT_DIR", ext.rootDir.toString())
       .withEnvironment("COBALT_EXT_MAIN", ext.main)
       .withEnvironment("COBALT_WORKSPACE_ROOT", project.basePath ?: ext.rootDir.toString())
+      .withEnvironment("COBALT_WEBVIEW_BASE_URL", server.baseUrl)
 
     val handler = OSProcessHandler(cmd)
     activeHandler = handler
@@ -102,6 +107,8 @@ class VsCodeHostRunner(
     writer = null
     activeHandler?.destroyProcess()
     activeHandler = null
+    runCatching { webviewServer?.close() }
+    webviewServer = null
   }
 
   override fun dispose() = stop()
