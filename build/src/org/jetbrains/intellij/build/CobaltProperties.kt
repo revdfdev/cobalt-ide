@@ -46,7 +46,8 @@ open class CobaltProperties(private val communityHomeDir: Path) : IdeaCommunityP
       ),
     )
 
-    baseDownloadUrl = ""
+    productLayout.buildAllCompatiblePlugins = false
+    baseDownloadUrl = "https://github.com/revdfdev/cobalt-ide/releases"
     buildSourcesArchive = false
     additionalVmOptions = persistentListOf("-Dllm.show.ai.promotion.window.on.start=false")
   }
