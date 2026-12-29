@@ -1,0 +1,36 @@
+<idea-plugin>
+  <id>dev.cobalt.vscode.host</id>
+  <name>Cobalt VS Code Host</name>
+  <category>Tools</category>
+  <description><![CDATA[
+    Open VSX / .vsix extension host for Cobalt powered by Bun (or Node fallback) over
+    JSON-RPC, rendering extension sidebar webviews inside JCEF alongside JetBrains' plugin system.
+  ]]></description>
+  <vendor>Cobalt</vendor>
+
+  <dependencies>
+    <plugin id="org.jetbrains.plugins.terminal"/>
+    <module name="intellij.libraries.jcef"/>
+    <module name="intellij.platform.core"/>
+    <module name="intellij.platform.core.impl"/>
+    <module name="intellij.platform.core.ui"/>
+    <module name="intellij.platform.credentialStore"/>
+    <module name="intellij.platform.ide"/>
+    <module name="intellij.platform.ide.core"/>
+    <module name="intellij.platform.lang"/>
+    <module name="intellij.platform.projectModel"/>
+    <module name="intellij.platform.ui.jcef"/>
+    <module name="intellij.platform.util.ui"/>
+  </dependencies>
+
+  <extensions defaultExtensionNs="com.intellij">
+    <toolWindow id="VS Code Host"
+                anchor="right"
+                icon="AllIcons.Nodes.Plugin"
+                factoryClass="dev.cobalt.vscode.ui.VsCodeHostToolWindowFactory"/>
+    <notificationGroup id="Cobalt VS Code Host" displayType="BALLOON"/>
+  </extensions>
+
+  <resource-bundle>messages.CobaltVsCodeBundle</resource-bundle>
+  <content namespace="jetbrains"/>
+</idea-plugin>

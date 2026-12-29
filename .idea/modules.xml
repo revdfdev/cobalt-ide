@@ -413,6 +413,7 @@
       <module fileurl="file://$PROJECT_DIR$/plugins/cobalt-run/intellij.cobalt.run.iml" filepath="$PROJECT_DIR$/plugins/cobalt-run/intellij.cobalt.run.iml" />
       <module fileurl="file://$PROJECT_DIR$/plugins/cobalt-rust/intellij.cobalt.rust.iml" filepath="$PROJECT_DIR$/plugins/cobalt-rust/intellij.cobalt.rust.iml" />
       <module fileurl="file://$PROJECT_DIR$/plugins/cobalt-vcs/intellij.cobalt.vcs.iml" filepath="$PROJECT_DIR$/plugins/cobalt-vcs/intellij.cobalt.vcs.iml" />
+      <module fileurl="file://$PROJECT_DIR$/plugins/cobalt-vscode-host/intellij.cobalt.vscode.host.iml" filepath="$PROJECT_DIR$/plugins/cobalt-vscode-host/intellij.cobalt.vscode.host.iml" />
       <module fileurl="file://$PROJECT_DIR$/plugins/cobalt-web/intellij.cobalt.web.iml" filepath="$PROJECT_DIR$/plugins/cobalt-web/intellij.cobalt.web.iml" />
       <module fileurl="file://$PROJECT_DIR$/plugins/cobalt-workspace/intellij.cobalt.workspace.iml" filepath="$PROJECT_DIR$/plugins/cobalt-workspace/intellij.cobalt.workspace.iml" />
       <module fileurl="file://$PROJECT_DIR$/.ownership/intellij.codeowners.iml" filepath="$PROJECT_DIR$/.ownership/intellij.codeowners.iml" />

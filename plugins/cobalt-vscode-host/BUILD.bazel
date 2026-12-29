@@ -1,0 +1,60 @@
+load("@community//build:jps_module.bzl", "jps_module")
+load("@community//platform/build-scripts/bazel-rules:ij_plugin.bzl", "ij_plugin")
+load("@rules_jvm//:jvm.bzl", "jvm_library")
+
+### auto-generated section `build intellij.cobalt.vscode.host` start
+jvm_library(
+    name = "cobalt.vscode.host",
+    srcs = glob(
+        [
+            "src/**/*.kt",
+            "src/**/*.java",
+            "src/**/*.form",
+        ],
+        allow_empty = True,
+    ),
+    module_name = "intellij.cobalt.vscode.host",
+    resource_strip_prefix = "resources",
+    resources = glob(
+        ["resources/**/*"],
+    ),
+    visibility = ["//visibility:public"],
+    runtime_deps = [
+        # do not sort,
+        "//platform/core-ui",
+    ],
+    deps = [
+        # do not sort,
+        "@lib//:kotlin-stdlib",
+        "//libraries/jcef",
+        "//platform/core-api:core",
+        "//platform/core-impl",
+        "//platform/credential-store:credential-store",
+        "//platform/ide-core",
+        "//platform/lang-api:lang",
+        "//platform/platform-api:ide",
+        "//platform/platform-util-io:ide-util-io",
+        "//platform/projectModel-api:projectModel",
+        "//platform/ui.jcef:ui.jcef",
+        "//platform/util:util-ui",
+        "//plugins/terminal",
+    ],
+)
+### auto-generated section `build intellij.cobalt.vscode.host` end
+
+### auto-generated section `plugin intellij.cobalt.vscode.host` start
+ij_plugin(
+    name = "cobalt.vscode.host_plugin",
+    descriptor_module = ":cobalt.vscode.host",
+    visibility = ["//visibility:public"],
+)
+### auto-generated section `plugin intellij.cobalt.vscode.host` end
+
+### auto-generated section `iml intellij.cobalt.vscode.host` start
+jps_module(
+    name = "intellij.cobalt.vscode.host",
+    descriptors = ["resources/META-INF/plugin.xml"],
+    plugin = True,
+    target = "cobalt.vscode.host",
+)
+### auto-generated section `iml intellij.cobalt.vscode.host` end
