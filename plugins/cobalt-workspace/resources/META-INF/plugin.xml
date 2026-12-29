@@ -1,0 +1,48 @@
+<idea-plugin>
+  <id>dev.cobalt.workspace</id>
+  <name>Cobalt Workspace</name>
+  <category>UI</category>
+  <description><![CDATA[
+    VS Code-style multi-folder workspaces for Cobalt: add any folder from disk to the left
+    Project tree, remove folders without deleting files, and save/reopen .cobalt-workspace files.
+  ]]></description>
+  <vendor>Cobalt</vendor>
+
+  <dependencies>
+    <module name="intellij.platform.core"/>
+    <module name="intellij.platform.core.impl"/>
+    <module name="intellij.platform.core.ui"/>
+    <module name="intellij.platform.ide"/>
+    <module name="intellij.platform.ide.core"/>
+    <module name="intellij.platform.lang"/>
+    <module name="intellij.platform.lang.impl"/>
+    <module name="intellij.platform.projectModel"/>
+    <module name="intellij.platform.util.ui"/>
+  </dependencies>
+
+  <extensions defaultExtensionNs="com.intellij">
+    <notificationGroup id="Cobalt Workspace" displayType="BALLOON"/>
+  </extensions>
+
+  <actions resource-bundle="messages.CobaltWorkspaceBundle">
+    <action id="Cobalt.AddFolderToWorkspace"
+            class="dev.cobalt.workspace.AddFolderToWorkspaceAction">
+      <add-to-group group-id="FileOpenGroup" anchor="after" relative-to-action="OpenFile"/>
+    </action>
+    <action id="Cobalt.OpenWorkspace"
+            class="dev.cobalt.workspace.OpenWorkspaceAction">
+      <add-to-group group-id="FileOpenGroup" anchor="after" relative-to-action="Cobalt.AddFolderToWorkspace"/>
+    </action>
+    <action id="Cobalt.SaveWorkspace"
+            class="dev.cobalt.workspace.SaveWorkspaceAction">
+      <add-to-group group-id="FileOpenGroup" anchor="after" relative-to-action="Cobalt.OpenWorkspace"/>
+    </action>
+    <action id="Cobalt.RemoveFolderFromWorkspace"
+            class="dev.cobalt.workspace.RemoveFolderFromWorkspaceAction">
+      <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+    </action>
+  </actions>
+
+  <resource-bundle>messages.CobaltWorkspaceBundle</resource-bundle>
+  <content namespace="jetbrains"/>
+</idea-plugin>

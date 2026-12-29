@@ -1,0 +1,57 @@
+load("@community//build:jps_module.bzl", "jps_module")
+load("@community//platform/build-scripts/bazel-rules:ij_plugin.bzl", "ij_plugin")
+load("@rules_jvm//:jvm.bzl", "jvm_library")
+
+### auto-generated section `build intellij.cobalt.workspace` start
+jvm_library(
+    name = "cobalt.workspace",
+    srcs = glob(
+        [
+            "src/**/*.kt",
+            "src/**/*.java",
+            "src/**/*.form",
+        ],
+        allow_empty = True,
+    ),
+    module_name = "intellij.cobalt.workspace",
+    resource_strip_prefix = "resources",
+    resources = glob(
+        ["resources/**/*"],
+    ),
+    visibility = ["//visibility:public"],
+    runtime_deps = [
+        # do not sort,
+        "//platform/core-ui",
+    ],
+    deps = [
+        # do not sort,
+        "@lib//:kotlin-stdlib",
+        "//platform/core-api:core",
+        "//platform/core-impl",
+        "//platform/ide-core",
+        "//platform/lang-api:lang",
+        "//platform/lang-impl",
+        "//platform/platform-api:ide",
+        "//platform/platform-util-io:ide-util-io",
+        "//platform/projectModel-api:projectModel",
+        "//platform/util:util-ui",
+    ],
+)
+### auto-generated section `build intellij.cobalt.workspace` end
+
+### auto-generated section `plugin intellij.cobalt.workspace` start
+ij_plugin(
+    name = "cobalt.workspace_plugin",
+    descriptor_module = ":cobalt.workspace",
+    visibility = ["//visibility:public"],
+)
+### auto-generated section `plugin intellij.cobalt.workspace` end
+
+### auto-generated section `iml intellij.cobalt.workspace` start
+jps_module(
+    name = "intellij.cobalt.workspace",
+    descriptors = ["resources/META-INF/plugin.xml"],
+    plugin = True,
+    target = "cobalt.workspace",
+)
+### auto-generated section `iml intellij.cobalt.workspace` end
