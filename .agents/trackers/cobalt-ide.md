@@ -23,7 +23,7 @@ Stays the same: upstream `platform/`, `community-resources/`, `IdeaCommunityProp
 | R8 | Database tool — MongoDB | `plugins/cobalt-db/` lists databases/collections, filters JSON documents, and runs queries/aggregations with `PasswordSafe` credentials | — | — | N/A (not requested) | — |
 | R9 | Database tool — Redis / DragonflyDB | `plugins/cobalt-db/` browses Redis and DragonflyDB keys with `SCAN` (never `KEYS *`), views/edits strings/hashes/lists/sets/sorted sets with TTL, and runs commands with optional TLS and `PasswordSafe` credentials | — | — | N/A (not requested) | — |
 | R10 | Cobalt two-tone themes | Cobalt ships **Cobalt Two-Tone** (dark gunmetal-slate chrome + light off-white editor, Brackets/Sublime style) and **Cobalt Obsidian** (dark midnight-cobalt chrome + slate editor) | — | — | N/A (not requested) | — |
-| R11 | Multi-folder workspaces | `plugins/cobalt-workspace/` provides 1-click `File → Add Folder to Workspace…`, right-click `Remove Folder from Workspace` (unmounts only, never deletes files), and `.cobalt-workspace` save/reopen | — | — | N/A (not requested) | — |
+| R11 | Multi-folder workspaces | `plugins/cobalt-workspace/` provides 1-click `File → Add Folder to Workspace…`, right-click `Remove Folder from Workspace` (unmounts only, never deletes files), `.cobalt-workspace` save/reopen, and remembers the last-used folder without forcing `~/CobaltProjects` | — | — | N/A (not requested) | — |
 | R12 | External AI compatibility | Disabling JetBrains AI (`com.intellij.ml.llm`) leaves Marketplace install enabled for Claude Code and Antigravity plugins and CLI usage in Terminal | — | — | N/A (not requested) | — |
 
 ## Slices
