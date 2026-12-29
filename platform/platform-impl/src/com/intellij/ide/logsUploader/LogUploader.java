@@ -1,9 +1,11 @@
 // Copyright 2000-2026 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
+// Modified by the Cobalt project.
 package com.intellij.ide.logsUploader;
 
 import com.intellij.ide.IdeBundle;
 import com.intellij.notification.Notification;
 import com.intellij.notification.NotificationType;
+import com.intellij.openapi.application.impl.ApplicationInfoImpl;
 import com.intellij.openapi.project.Project;
 import com.intellij.util.net.PlatformHttpClient;
 import org.jetbrains.annotations.ApiStatus;
@@ -32,6 +34,9 @@ public final class LogUploader {
   }
 
   public static @NotNull String uploadFile(@NotNull Path file, @NotNull String fileName) throws IOException {
+    if (!ApplicationInfoImpl.getShadowInstance().isVendorJetBrains()) {
+      throw new IOException("This product does not upload logs to JetBrains");
+    }
     try (var client = PlatformHttpClient.client()) {
       var requestObj = JSON.std.asString(Map.of(
         "filename", fileName,

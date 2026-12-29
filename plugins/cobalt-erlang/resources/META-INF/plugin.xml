@@ -24,6 +24,7 @@
   </dependencies>
 
   <extensions defaultExtensionNs="com.intellij">
+    <errorHandler implementation="dev.cobalt.customization.CobaltErrorReportSubmitter"/>
     <fileType name="Erlang"
               language="Erlang"
               extensions="erl;hrl;escript"

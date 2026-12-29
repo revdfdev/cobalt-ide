@@ -1,4 +1,5 @@
 <idea-plugin>
+  <!-- Modified by the Cobalt project. The Cobalt core plugin registers ExternalProductResourceUrls. -->
   <!-- region Generated dependencies - run `Generate Product Layouts` to regenerate -->
   <dependencies>
     <module name="intellij.platform.ide.impl"/>
@@ -7,10 +8,6 @@
   <extensions defaultExtensionNs="com.intellij">
     <applicationService serviceInterface="com.intellij.openapi.updateSettings.UpdateStrategyCustomization"
                         serviceImplementation="com.intellij.openapi.updateSettings.base.ShowWhatIsNewPageAfterUpdateCustomization"
-                        overrides="true"/>
-
-    <applicationService serviceInterface="com.intellij.platform.ide.customization.ExternalProductResourceUrls"
-                        serviceImplementation="com.intellij.idea.customization.base.IntelliJIdeaExternalResourceUrls"
                         overrides="true"/>
 
     <applicationService serviceInterface="com.intellij.openapi.ui.DialogBackgroundImageProvider"

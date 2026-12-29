@@ -21,6 +21,7 @@
   </dependencies>
 
   <extensions defaultExtensionNs="com.intellij">
+    <errorHandler implementation="dev.cobalt.customization.CobaltErrorReportSubmitter"/>
     <toolWindow id="Cobalt AI"
                 anchor="right"
                 icon="AllIcons.Actions.Lightning"

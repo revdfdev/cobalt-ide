@@ -1,4 +1,5 @@
 // Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
+// Modified by the Cobalt project.
 package com.intellij.ide.actions
 
 import com.intellij.ide.BrowserUtil
@@ -7,6 +8,7 @@ import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.application.ApplicationNamesInfo
 import com.intellij.openapi.application.EDT
+import com.intellij.openapi.application.ex.ApplicationInfoEx
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
@@ -38,7 +40,7 @@ internal class ReportProblemAction : DumbAwareAction() {
   }
 
   private suspend fun getIssueDescription(project: Project): String {
-    val uploadLogs = withContext(Dispatchers.EDT) {
+    val uploadLogs = ApplicationInfoEx.getInstanceEx().isVendorJetBrains && withContext(Dispatchers.EDT) {
       confirmLogsUploading(project)
     }
     val sb = StringBuilder("\n\n")

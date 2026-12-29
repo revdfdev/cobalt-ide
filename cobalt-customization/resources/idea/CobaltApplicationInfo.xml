@@ -1,6 +1,6 @@
 <component xmlns="http://jetbrains.org/intellij/schema/application-info">
   <version major="2027" minor="1" eap="false"/>
-  <company name="Cobalt" url="https://github.com"/>
+  <company name="Cobalt" url="https://github.com/revdfdev/cobalt-ide" copyrightStart="2026"/>
   <build number="CB-__BUILD__" date="__BUILD_DATE__"/>
   <logo url="/cobalt_logo.png"/>
   <icon svg="/cobalt.svg" svg-small="/cobalt_16.svg"/>

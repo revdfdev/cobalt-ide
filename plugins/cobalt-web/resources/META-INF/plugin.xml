@@ -26,6 +26,7 @@
   </dependencies>
 
   <extensions defaultExtensionNs="com.intellij">
+    <errorHandler implementation="dev.cobalt.customization.CobaltErrorReportSubmitter"/>
     <fileType name="CobaltWeb"
               language="CobaltWeb"
               extensions="js;mjs;cjs;ts;mts;cts;jsx;tsx;vue;svelte;scss;sass;less"

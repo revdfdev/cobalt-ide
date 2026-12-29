@@ -86,6 +86,9 @@ open class CobaltProperties(private val communityHomeDir: Path) : IdeaCommunityP
     additionalVmOptions = persistentListOf(
       "-Dllm.show.ai.promotion.window.on.start=false",
       "-Didea.ultimate.features.hints.enabled=false",
+      "-Dplatform.feedback=false",
+      "-Dij.startup.error.handler.class=dev.cobalt.customization.CobaltStartupErrorHandler",
+      "-Dij.startup.error.support.url=https://github.com/revdfdev/cobalt-ide/issues",
     )
   }
 

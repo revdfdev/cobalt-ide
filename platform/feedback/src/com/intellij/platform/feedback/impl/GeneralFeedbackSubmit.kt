@@ -1,9 +1,11 @@
 // Copyright 2000-2023 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
+// Modified by the Cobalt project.
 package com.intellij.platform.feedback.impl
 
 import com.intellij.ide.RegionUrlMapper
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ApplicationNamesInfo
+import com.intellij.openapi.application.ex.ApplicationInfoEx
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.platform.feedback.impl.statistics.FeedbackSendActionCountCollector
 import com.intellij.util.PlatformUtils
@@ -117,6 +119,11 @@ fun submitFeedback(feedbackData: FeedbackRequestDataHolder,
                    onError: () -> Unit,
                    feedbackRequestType: FeedbackRequestType = FeedbackRequestType.TEST_REQUEST) {
   ApplicationManager.getApplication().executeOnPooledThread {
+    if (!ApplicationInfoEx.getInstanceEx().isVendorJetBrains) {
+      LOG.info("This product does not send feedback to JetBrains")
+      onError()
+      return@executeOnPooledThread
+    }
     val urlOverride = System.getProperty(FEEDBACK_URL_OVERRIDE_PROPERTY)
     val feedbackUrl = when (feedbackRequestType) {
       FeedbackRequestType.NO_REQUEST -> return@executeOnPooledThread

@@ -23,6 +23,7 @@
   </dependencies>
 
   <extensions defaultExtensionNs="com.intellij">
+    <errorHandler implementation="dev.cobalt.customization.CobaltErrorReportSubmitter"/>
     <notificationGroup id="Cobalt Workspace" displayType="BALLOON"/>
   </extensions>
 

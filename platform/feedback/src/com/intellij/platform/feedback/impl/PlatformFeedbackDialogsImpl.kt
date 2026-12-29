@@ -1,6 +1,8 @@
 // Copyright 2000-2023 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
+// Modified by the Cobalt project.
 package com.intellij.platform.feedback.impl
 
+import com.intellij.openapi.application.ex.ApplicationInfoEx
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.platform.feedback.general.evaluation.EvaluationFeedbackDialog
@@ -20,10 +22,12 @@ class PlatformFeedbackDialogsImpl : PlatformFeedbackDialogs() {
   }
 
   override fun getUninstallFeedbackDialog(pluginId: String, pluginName: String, project: Project?): DialogWrapper? {
+    if (!ApplicationInfoEx.getInstanceEx().isVendorJetBrains) return null
     return UninstallPluginPageFeedbackDialog(pluginId, pluginName, project, false)
   }
 
   override fun getDisableFeedbackDialog(pluginId: String, pluginName: String, project: Project?): DialogWrapper? {
+    if (!ApplicationInfoEx.getInstanceEx().isVendorJetBrains) return null
     return DisablePluginPageFeedbackDialog(pluginId, pluginName, project, false)
   }
 }

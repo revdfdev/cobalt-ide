@@ -24,6 +24,7 @@
   </dependencies>
 
   <extensions defaultExtensionNs="com.intellij">
+    <errorHandler implementation="dev.cobalt.customization.CobaltErrorReportSubmitter"/>
     <fileType name="CobaltCpp"
               language="CobaltCpp"
               extensions="c;h;cc;cpp;cxx;c++;hh;hpp;hxx;h++;ipp;tpp"

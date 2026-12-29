@@ -1,4 +1,5 @@
 // Copyright 2000-2026 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
+// Modified by the Cobalt project.
 package com.intellij.diagnostic
 
 import com.intellij.errorreport.error.InternalEAPException
@@ -11,6 +12,7 @@ import com.intellij.openapi.application.ApplicationNamesInfo
 import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.application.ex.ApplicationEx
 import com.intellij.openapi.application.ex.ApplicationInfoEx
+import com.intellij.openapi.application.impl.ApplicationInfoImpl
 import com.intellij.openapi.diagnostic.Attachment
 import com.intellij.openapi.diagnostic.IdeaLoggingEvent
 import com.intellij.openapi.diagnostic.UnhandledExceptionKind
@@ -244,9 +246,12 @@ object ITNProxy {
     return handleResponse(response)
   }
 
-  private fun resolveReportEndpoint(postUrl: URI?): Endpoint = when {
-    postUrl != null -> Endpoint(postUrl, null)
-    else -> endpoint
+  private fun resolveReportEndpoint(postUrl: URI?): Endpoint {
+    val resolved = if (postUrl != null) Endpoint(postUrl, null) else endpoint
+    check(ApplicationInfoImpl.getShadowInstance().isVendorJetBrains || resolved.first.host?.endsWith(JETBRAINS_HOST_SUFFIX) != true) {
+      "This product does not send error reports to JetBrains"
+    }
+    return resolved
   }
 
   private fun getConfiguredReportEndpoint(): URI? {
