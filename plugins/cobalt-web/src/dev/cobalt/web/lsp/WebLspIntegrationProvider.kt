@@ -21,15 +21,24 @@ import com.intellij.psi.PsiFile
 import dev.cobalt.web.WebBundle
 import dev.cobalt.web.highlighting.WebHighlighterColors
 import java.util.Collections
-import java.util.WeakHashMap
 
-private val WEB_EXTENSIONS = setOf("js", "mjs", "cjs", "ts", "mts", "cts", "jsx", "tsx")
-private val notifiedProjects: MutableSet<Project> = Collections.newSetFromMap(WeakHashMap())
+private val TS_EXTENSIONS = setOf("js", "mjs", "cjs", "ts", "mts", "cts", "jsx", "tsx")
+private val VUE_EXTENSIONS = setOf("vue")
+private val SVELTE_EXTENSIONS = setOf("svelte")
+private val CSS_EXTENSIONS = setOf("css", "scss", "sass", "less")
+private val HTML_EXTENSIONS = setOf("html", "htm")
+private val ALL_WEB_EXTENSIONS = TS_EXTENSIONS + VUE_EXTENSIONS + SVELTE_EXTENSIONS + CSS_EXTENSIONS + HTML_EXTENSIONS
+private val notifiedKeys: MutableSet<String> = Collections.synchronizedSet(HashSet())
 
 class WebLspIntegrationProvider : LspIntegrationProvider {
   override fun fileOpened(project: Project, file: VirtualFile, clientStarter: LspIntegrationProvider.LspClientStarter) {
-    if (isWebFile(file)) {
-      clientStarter.ensureClientStarted(WebLspServerDescriptor(project))
+    val ext = file.extension?.lowercase() ?: return
+    when (ext) {
+      in TS_EXTENSIONS -> clientStarter.ensureClientStarted(WebLspServerDescriptor(project))
+      in VUE_EXTENSIONS -> clientStarter.ensureClientStarted(VueLspServerDescriptor(project))
+      in SVELTE_EXTENSIONS -> clientStarter.ensureClientStarted(SvelteLspServerDescriptor(project))
+      in CSS_EXTENSIONS -> clientStarter.ensureClientStarted(CssLspServerDescriptor(project))
+      in HTML_EXTENSIONS -> clientStarter.ensureClientStarted(HtmlLspServerDescriptor(project))
     }
   }
 
@@ -38,8 +47,8 @@ class WebLspIntegrationProvider : LspIntegrationProvider {
   }
 }
 
-class WebLspServerDescriptor(project: Project) : ProjectWideLspClientDescriptor(project, "TypeScript / React") {
-  override fun isSupportedFile(file: VirtualFile): Boolean = isWebFile(file)
+class WebLspServerDescriptor(project: Project) : ProjectWideLspClientDescriptor(project, "TypeScript / React / Node / Next / Nest") {
+  override fun isSupportedFile(file: VirtualFile): Boolean = file.extension?.lowercase() in TS_EXTENSIONS
 
   override fun getLanguageId(file: VirtualFile): String = when (file.extension?.lowercase()) {
     "js", "mjs", "cjs" -> "javascript"
@@ -53,21 +62,76 @@ class WebLspServerDescriptor(project: Project) : ProjectWideLspClientDescriptor(
     override val semanticTokensCustomizer: LspSemanticTokensCustomizer = WebSemanticTokensSupport()
   }
 
-  override fun createCommandLine(): GeneralCommandLine {
-    val binary = findTsLanguageServerPath()
-    if (binary == null) {
-      val msg = WebBundle.message("web.lsp.executable.not.found")
-      val shouldNotify = synchronized(notifiedProjects) { notifiedProjects.add(project) }
-      if (shouldNotify) {
-        NotificationGroupManager.getInstance()
-          .getNotificationGroup("Cobalt Web LSP")
-          ?.createNotification(WebBundle.message("web.lsp.notification.title"), msg, NotificationType.WARNING)
-          ?.notify(project)
-      }
-      throw ExecutionException(msg)
-    }
-    return GeneralCommandLine(binary, "--stdio")
+  override fun createCommandLine(): GeneralCommandLine =
+    resolveServerCommand(project, "ts", "cobalt.web.tsserver.path", "typescript-language-server", "web.lsp.executable.not.found")
+}
+
+class VueLspServerDescriptor(project: Project) : ProjectWideLspClientDescriptor(project, "Vue") {
+  override fun isSupportedFile(file: VirtualFile): Boolean = file.extension?.lowercase() in VUE_EXTENSIONS
+  override fun getLanguageId(file: VirtualFile): String = "vue"
+  override val lspCustomization: LspCustomization = object : LspCustomization() {
+    override val semanticTokensCustomizer: LspSemanticTokensCustomizer = WebSemanticTokensSupport()
   }
+  override fun createCommandLine(): GeneralCommandLine =
+    resolveServerCommand(project, "vue", "cobalt.web.vue.path", "vue-language-server", "web.lsp.vue.not.found")
+}
+
+class SvelteLspServerDescriptor(project: Project) : ProjectWideLspClientDescriptor(project, "Svelte") {
+  override fun isSupportedFile(file: VirtualFile): Boolean = file.extension?.lowercase() in SVELTE_EXTENSIONS
+  override fun getLanguageId(file: VirtualFile): String = "svelte"
+  override val lspCustomization: LspCustomization = object : LspCustomization() {
+    override val semanticTokensCustomizer: LspSemanticTokensCustomizer = WebSemanticTokensSupport()
+  }
+  override fun createCommandLine(): GeneralCommandLine =
+    resolveServerCommand(project, "svelte", "cobalt.web.svelte.path", "svelteserver", "web.lsp.svelte.not.found")
+}
+
+class CssLspServerDescriptor(project: Project) : ProjectWideLspClientDescriptor(project, "CSS / SCSS / LESS") {
+  override fun isSupportedFile(file: VirtualFile): Boolean = file.extension?.lowercase() in CSS_EXTENSIONS
+  override fun getLanguageId(file: VirtualFile): String = when (file.extension?.lowercase()) {
+    "scss" -> "scss"
+    "sass" -> "sass"
+    "less" -> "less"
+    else -> "css"
+  }
+  override val lspCustomization: LspCustomization = object : LspCustomization() {
+    override val semanticTokensCustomizer: LspSemanticTokensCustomizer = WebSemanticTokensSupport()
+  }
+  override fun createCommandLine(): GeneralCommandLine =
+    resolveServerCommand(project, "css", "cobalt.web.css.path", "vscode-css-language-server", "web.lsp.css.not.found")
+}
+
+class HtmlLspServerDescriptor(project: Project) : ProjectWideLspClientDescriptor(project, "HTML") {
+  override fun isSupportedFile(file: VirtualFile): Boolean = file.extension?.lowercase() in HTML_EXTENSIONS
+  override fun getLanguageId(file: VirtualFile): String = "html"
+  override val lspCustomization: LspCustomization = object : LspCustomization() {
+    override val semanticTokensCustomizer: LspSemanticTokensCustomizer = WebSemanticTokensSupport()
+  }
+  override fun createCommandLine(): GeneralCommandLine =
+    resolveServerCommand(project, "html", "cobalt.web.html.path", "vscode-html-language-server", "web.lsp.html.not.found")
+}
+
+private fun resolveServerCommand(
+  project: Project,
+  kind: String,
+  sysProp: String,
+  binaryName: String,
+  bundleKey: String,
+): GeneralCommandLine {
+  val explicit = System.getProperty(sysProp)
+  val binary = if (!explicit.isNullOrBlank()) explicit else PathEnvironmentVariableUtil.findFirst(binaryName)?.toString()
+  if (binary == null) {
+    val msg = WebBundle.message(bundleKey)
+    val key = "${project.locationHash}:$kind"
+    if (notifiedKeys.add(key)) {
+      NotificationGroupManager.getInstance()
+        .getNotificationGroup("Cobalt Web LSP")
+        ?.createNotification(WebBundle.message("web.lsp.notification.title"), msg, NotificationType.WARNING)
+        ?.notify(project)
+    }
+    throw ExecutionException(msg)
+  }
+  return GeneralCommandLine(binary, "--stdio")
 }
 
 private class WebSemanticTokensSupport : LspSemanticTokensSupport() {
@@ -98,10 +162,4 @@ private class WebSemanticTokensSupport : LspSemanticTokensSupport() {
   }
 }
 
-internal fun isWebFile(file: VirtualFile): Boolean = file.extension?.lowercase() in WEB_EXTENSIONS
-
-private fun findTsLanguageServerPath(): String? {
-  val explicit = System.getProperty("cobalt.web.tsserver.path")
-  if (!explicit.isNullOrBlank()) return explicit
-  return PathEnvironmentVariableUtil.findFirst("typescript-language-server")?.toString()
-}
+internal fun isWebFile(file: VirtualFile): Boolean = file.extension?.lowercase() in ALL_WEB_EXTENSIONS

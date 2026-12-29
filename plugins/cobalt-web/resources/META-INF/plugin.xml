@@ -3,9 +3,9 @@
   <name>Cobalt Web</name>
   <category>Languages</category>
   <description><![CDATA[
-    Native JavaScript, TypeScript, React (JSX/TSX), and Node.js language support for Cobalt:
-    lexer, parser, PSI tree, syntax highlighting, brace matching, commenting, and
-    typescript-language-server LSP integration.
+    Full web, Node.js, Next.js, and NestJS language support for Cobalt:
+    HTML, CSS/SCSS/SASS/LESS, ES6 JavaScript, TypeScript, React (JSX/TSX), Vite, Vue, and Svelte
+    with LSP integration and starter templates.
   ]]></description>
   <vendor>Cobalt</vendor>
 
@@ -28,7 +28,7 @@
   <extensions defaultExtensionNs="com.intellij">
     <fileType name="CobaltWeb"
               language="CobaltWeb"
-              extensions="js;mjs;cjs;ts;mts;cts;jsx;tsx"
+              extensions="js;mjs;cjs;ts;mts;cts;jsx;tsx;vue;svelte;scss;sass;less"
               fieldName="INSTANCE"
               implementationClass="dev.cobalt.web.WebFileType"/>
     <lang.parserDefinition language="CobaltWeb"
@@ -44,6 +44,19 @@
     <platform.lsp.integrationProvider implementation="dev.cobalt.web.lsp.WebLspIntegrationProvider"/>
     <pluginAdvertiserSuppressor implementation="dev.cobalt.web.CobaltWebAdvertiserSuppressor"/>
   </extensions>
+
+  <actions resource-bundle="messages.CobaltWebBundle">
+    <group id="Cobalt.Web.NewGroup" popup="true" icon="AllIcons.General.Language">
+      <add-to-group group-id="NewGroup" anchor="first"/>
+      <action id="Cobalt.Web.NewTs" class="dev.cobalt.web.actions.NewTypeScriptFileAction"/>
+      <action id="Cobalt.Web.NewTsx" class="dev.cobalt.web.actions.NewReactComponentAction"/>
+      <action id="Cobalt.Web.NewVue" class="dev.cobalt.web.actions.NewVueComponentAction"/>
+      <action id="Cobalt.Web.NewSvelte" class="dev.cobalt.web.actions.NewSvelteComponentAction"/>
+      <action id="Cobalt.Web.NewNextPage" class="dev.cobalt.web.actions.NewNextPageAction"/>
+      <action id="Cobalt.Web.NewNestController" class="dev.cobalt.web.actions.NewNestControllerAction"/>
+      <action id="Cobalt.Web.NewCss" class="dev.cobalt.web.actions.NewCssFileAction"/>
+    </group>
+  </actions>
 
   <resource-bundle>messages.CobaltWebBundle</resource-bundle>
   <content namespace="jetbrains"/>
