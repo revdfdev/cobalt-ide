@@ -40,7 +40,7 @@ In IntelliJ, **plugins are the native way** — Java, Kotlin, Git, Maven, Gradle
 | **Java / Kotlin** | Upstream IntelliJ Community | Full native | Built-in | Maven, Gradle | Bundled |
 | **Go** | [`plugins/cobalt-go/`](plugins/cobalt-go) | Lexer, parser, PSI, highlighting, braces, commenter | `gopls` | `go` SDK, `go run`/`build`/`test`, `gofmt` | Initial plugin written (unverified by Bazel) |
 | **Rust** | [`plugins/cobalt-rust/`](plugins/cobalt-rust) | Lexer, parser, PSI, highlighting, braces, commenter | `rust-analyzer` | `rustup` / Cargo (`run`, `test`, `clippy`, `rustfmt`) | Initial plugin written (building in CI) |
-| **Erlang** | `plugins/cobalt-erlang/` | Planned | `elp` (or `erlang_ls`) | OTP SDK, `rebar3` (`compile`, `eunit`, `ct`) | Planned |
+| **Erlang** | [`plugins/cobalt-erlang/`](plugins/cobalt-erlang) | Lexer, parser, PSI, highlighting, braces, commenter | `elp` (or `erlang_ls`) | OTP SDK, `rebar3` (`compile`, `eunit`, `ct`) | Initial plugin written |
 | **React + TS + JS + Node.js/npm** | `plugins/cobalt-web/` | Planned | `typescript-language-server` | Node, npm/pnpm/bun, `package.json` scripts, Vite dev/build | Planned |
 | **OCaml** | `plugins/cobalt-ocaml/` | Planned | `ocamllsp` | `dune` (`build`, `test`, `exec`) | Planned |
 | **Android** *(optional)* | External `android/` repo | Via `./getPlugins.sh` | Built-in | Gradle / Android SDK | Not cloned yet |
@@ -73,10 +73,10 @@ In IntelliJ, **plugins are the native way** — Java, Kotlin, Git, Maven, Gradle
 - [x] Register module, add `BUILD.bazel`, and wire into `CobaltProperties.kt`
 
 ### Phase 3 — Erlang (`plugins/cobalt-erlang/`)
-- [ ] Native lexer, parser, PSI tree (modules, exports, functions, records, macros, attributes), highlighting, editor basics
-- [ ] `elp` / `erlang_ls` LSP integration
-- [ ] OTP SDK detection, structure view, folding, and `rebar3` compile/eunit/ct configurations
-- [ ] Register module, add `BUILD.bazel`, wire into `CobaltProperties.kt`, add tests
+- [x] Native lexer, parser, PSI tree (attributes, forms, tuples), highlighting, color settings, brace matcher, commenter
+- [x] `elp` / `erlang_ls` LSP integration (`cobalt.erlang.lsp.path` override)
+- [ ] OTP SDK detection, structure view, folding, and `rebar3` compile/release configurations
+- [x] Register module, add `BUILD.bazel`, and wire into `CobaltProperties.kt`
 
 ### Phase 4 — React, TypeScript, JavaScript, Node.js/npm & Vite (`plugins/cobalt-web/`)
 - [ ] Native lexer, parser, PSI tree for modern JS/TS/JSX/TSX (`.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, `.cts`, `.jsx`, `.tsx`)

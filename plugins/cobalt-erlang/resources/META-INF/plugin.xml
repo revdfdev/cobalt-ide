@@ -1,0 +1,47 @@
+<idea-plugin>
+  <id>dev.cobalt.erlang</id>
+  <name>Cobalt Erlang</name>
+  <category>Languages</category>
+  <description><![CDATA[
+    Native Erlang language support for Cobalt: lexer, parser, PSI tree, syntax highlighting,
+    brace matching, commenting, and ELP / erlang_ls LSP integration.
+  ]]></description>
+  <vendor>Cobalt</vendor>
+
+  <dependencies>
+    <module name="intellij.platform.core"/>
+    <module name="intellij.platform.core.impl"/>
+    <module name="intellij.platform.core.ui"/>
+    <module name="intellij.platform.analysis"/>
+    <module name="intellij.platform.editor.ui"/>
+    <module name="intellij.platform.frontend"/>
+    <module name="intellij.platform.ide.core"/>
+    <module name="intellij.platform.lang"/>
+    <module name="intellij.platform.lang.impl"/>
+    <module name="intellij.platform.lsp"/>
+    <module name="intellij.platform.lsp.impl"/>
+    <module name="intellij.platform.util.ui"/>
+  </dependencies>
+
+  <extensions defaultExtensionNs="com.intellij">
+    <fileType name="Erlang"
+              language="Erlang"
+              extensions="erl;hrl;escript"
+              fieldName="INSTANCE"
+              implementationClass="dev.cobalt.erlang.ErlangFileType"/>
+    <lang.parserDefinition language="Erlang"
+                           implementationClass="dev.cobalt.erlang.parser.ErlangParserDefinition"/>
+    <lang.syntaxHighlighterFactory language="Erlang"
+                                   implementationClass="dev.cobalt.erlang.highlighting.ErlangSyntaxHighlighterFactory"/>
+    <colorSettingsPage implementation="dev.cobalt.erlang.highlighting.ErlangColorSettingsPage"/>
+    <lang.braceMatcher language="Erlang"
+                       implementationClass="dev.cobalt.erlang.editor.ErlangBraceMatcher"/>
+    <lang.commenter language="Erlang"
+                    implementationClass="dev.cobalt.erlang.editor.ErlangCommenter"/>
+    <notificationGroup id="Cobalt Erlang LSP" displayType="BALLOON"/>
+    <platform.lsp.integrationProvider implementation="dev.cobalt.erlang.lsp.ErlangLspIntegrationProvider"/>
+  </extensions>
+
+  <resource-bundle>messages.CobaltErlangBundle</resource-bundle>
+  <content namespace="jetbrains"/>
+</idea-plugin>
