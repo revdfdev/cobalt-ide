@@ -53,6 +53,10 @@ open class CobaltProperties(private val communityHomeDir: Path) : IdeaCommunityP
       "intellij.javaFX.community",
       "intellij.groovy.scripting",
       "intellij.groovy.live.templates",
+      "intellij.vcs.git",
+      "intellij.vcs.git.commit.modal",
+      "intellij.vcs.github.plugin",
+      "intellij.vcs.gitlab",
     )
 
     productLayout.bundledPluginModules = productLayout.bundledPluginModules
@@ -66,13 +70,19 @@ open class CobaltProperties(private val communityHomeDir: Path) : IdeaCommunityP
           "intellij.cobalt.ocaml",
           "intellij.cobalt.cpp",
           "intellij.cobalt.ai",
+          "intellij.cobalt.workspace",
+          "intellij.cobalt.vcs",
+          "intellij.cobalt.db",
         ),
       )
 
     productLayout.buildAllCompatiblePlugins = false
     baseDownloadUrl = "https://github.com/revdfdev/cobalt-ide/releases"
     buildSourcesArchive = false
-    additionalVmOptions = persistentListOf("-Dllm.show.ai.promotion.window.on.start=false")
+    additionalVmOptions = persistentListOf(
+      "-Dllm.show.ai.promotion.window.on.start=false",
+      "-Didea.ultimate.features.hints.enabled=false",
+    )
   }
 
   override val baseFileName: String

@@ -1,0 +1,35 @@
+<idea-plugin>
+  <id>dev.cobalt.db</id>
+  <name>Cobalt DB</name>
+  <category>Database</category>
+  <description><![CDATA[
+    Built-in database client for Cobalt with pure-Kotlin protocol drivers for PostgreSQL,
+    MySQL, MongoDB, and Redis/DragonflyDB plus bundled SQLite support.
+    Credentials are stored in the OS keychain via PasswordSafe.
+  ]]></description>
+  <vendor>Cobalt</vendor>
+
+  <dependencies>
+    <module name="intellij.libraries.sqlite"/>
+    <module name="intellij.platform.core"/>
+    <module name="intellij.platform.core.impl"/>
+    <module name="intellij.platform.core.ui"/>
+    <module name="intellij.platform.credentialStore"/>
+    <module name="intellij.platform.ide"/>
+    <module name="intellij.platform.ide.core"/>
+    <module name="intellij.platform.lang"/>
+    <module name="intellij.platform.util.ui"/>
+  </dependencies>
+
+  <extensions defaultExtensionNs="com.intellij">
+    <toolWindow id="Cobalt DB"
+                anchor="right"
+                icon="AllIcons.Nodes.DataTables"
+                factoryClass="dev.cobalt.db.ui.CobaltDbToolWindowFactory"/>
+    <applicationService serviceImplementation="dev.cobalt.db.store.DbConnectionStore"/>
+    <notificationGroup id="Cobalt DB" displayType="BALLOON"/>
+  </extensions>
+
+  <resource-bundle>messages.CobaltDbBundle</resource-bundle>
+  <content namespace="jetbrains"/>
+</idea-plugin>

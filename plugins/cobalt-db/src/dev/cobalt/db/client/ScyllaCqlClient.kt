@@ -1,0 +1,266 @@
+package dev.cobalt.db.client
+
+import dev.cobalt.db.model.CONNECT_TIMEOUT_MS
+import dev.cobalt.db.model.DbClient
+import dev.cobalt.db.model.DbConnectionConfig
+import dev.cobalt.db.model.DbQueryResult
+import dev.cobalt.db.model.MAX_RESULT_ROWS
+import dev.cobalt.db.model.READ_TIMEOUT_MS
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.nio.ByteBuffer
+import java.nio.charset.StandardCharsets
+import java.util.UUID
+import javax.net.ssl.SSLSocketFactory
+
+/**
+ * Pure-Kotlin CQL native binary protocol v4 client for ScyllaDB and Cassandra.
+ * Supports STARTUP, PLAIN SASL authentication, TLS, and QUERY / ROWS decoding.
+ */
+class ScyllaCqlClient : DbClient {
+  override fun listItems(config: DbConnectionConfig, password: String): List<String> {
+    val ks = config.database.trim()
+    val query = if (ks.isNotEmpty()) {
+      val escaped = ks.replace("'", "''")
+      "SELECT table_name FROM system_schema.tables WHERE keyspace_name = '$escaped' LIMIT 200;"
+    } else {
+      "SELECT keyspace_name, table_name FROM system_schema.tables LIMIT 200;"
+    }
+    val result = execute(config, password, query)
+    return result.rows.map { row ->
+      if (row.size >= 2) "${row[0]}.${row[1]}" else row.firstOrNull().orEmpty()
+    }.filter(String::isNotEmpty)
+  }
+
+  override fun defaultQueryForItem(config: DbConnectionConfig, item: String): String {
+    val qualified = if ('.' in item) item else "${config.database.ifBlank { "system" }}.$item"
+    return "SELECT * FROM $qualified LIMIT 50;"
+  }
+
+  override fun execute(config: DbConnectionConfig, password: String, query: String): DbQueryResult {
+    val start = System.nanoTime()
+    return open(config, password) { input, output ->
+      val qBuf = ByteArrayOutputStream()
+      val qOut = DataOutputStream(qBuf)
+      writeLongString(qOut, query)
+      qOut.writeShort(0x0001) // consistency ONE
+      qOut.writeByte(0x00) // flags
+      writeFrame(output, 0x07, qBuf.toByteArray()) // QUERY
+
+      val (op, payload) = readFrame(input)
+      val elapsed = (System.nanoTime() - start) / 1_000_000
+      when (op) {
+        0x00 -> error(parseError(payload))
+        0x08 -> parseResult(payload, elapsed)
+        else -> DbQueryResult(listOf("status"), listOf(listOf("OK")), elapsedMs = elapsed)
+      }
+    }
+  }
+
+  private fun <T> open(config: DbConnectionConfig, password: String, block: (DataInputStream, DataOutputStream) -> T): T {
+    val rawSocket = Socket()
+    rawSocket.connect(InetSocketAddress(config.host, config.port), CONNECT_TIMEOUT_MS)
+    rawSocket.soTimeout = READ_TIMEOUT_MS
+    val socket = try {
+      if (config.useTls) {
+        (SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(rawSocket, config.host, config.port, true)
+      } else {
+        rawSocket
+      }
+    } catch (ex: Throwable) {
+      runCatching { rawSocket.close() }
+      throw ex
+    }
+
+    socket.use { s ->
+      val input = DataInputStream(BufferedInputStream(s.getInputStream()))
+      val output = DataOutputStream(BufferedOutputStream(s.getOutputStream()))
+
+      // STARTUP with CQL_VERSION=3.0.0
+      val startup = ByteArrayOutputStream()
+      val sOut = DataOutputStream(startup)
+      sOut.writeShort(1)
+      writeString(sOut, "CQL_VERSION")
+      writeString(sOut, "3.0.0")
+      writeFrame(output, 0x01, startup.toByteArray())
+
+      val (op, payload) = readFrame(input)
+      when (op) {
+        0x02 -> Unit // READY
+        0x03 -> { // AUTHENTICATE -> PLAIN SASL AUTH_RESPONSE
+          val userBytes = config.username.toByteArray(StandardCharsets.UTF_8)
+          val passBytes = password.toByteArray(StandardCharsets.UTF_8)
+          val token = ByteArrayOutputStream(2 + userBytes.size + passBytes.size).apply {
+            write(0); write(userBytes); write(0); write(passBytes)
+          }.toByteArray()
+          val resp = ByteArrayOutputStream(4 + token.size).apply {
+            val out = DataOutputStream(this)
+            out.writeInt(token.size)
+            out.write(token)
+          }.toByteArray()
+          writeFrame(output, 0x0F, resp)
+          val (authOp, authPayload) = readFrame(input)
+          if (authOp == 0x00) error(parseError(authPayload))
+          if (authOp != 0x10) error("Unexpected CQL auth opcode: 0x${authOp.toString(16)}")
+        }
+        0x00 -> error(parseError(payload))
+        else -> error("Unexpected CQL startup opcode: 0x${op.toString(16)}")
+      }
+      return block(input, output)
+    }
+  }
+
+  private fun parseResult(payload: ByteArray, elapsed: Long): DbQueryResult {
+    val bb = ByteBuffer.wrap(payload)
+    if (bb.remaining() < 4) error("Truncated CQL RESULT frame")
+    return when (val kind = bb.int) {
+      0x01 -> DbQueryResult(listOf("status"), listOf(listOf("OK")), elapsedMs = elapsed) // VOID
+      0x03 -> { // SET_KEYSPACE
+        val ks = readShortString(bb)
+        DbQueryResult(listOf("keyspace"), listOf(listOf(ks)), elapsedMs = elapsed)
+      }
+      0x05 -> DbQueryResult(listOf("status"), listOf(listOf("Schema updated")), elapsedMs = elapsed)
+      0x02 -> parseRows(bb, elapsed)
+      else -> DbQueryResult(listOf("status"), listOf(listOf("Result kind $kind")), elapsedMs = elapsed)
+    }
+  }
+
+  private fun parseRows(bb: ByteBuffer, elapsed: Long): DbQueryResult {
+    val flags = bb.int
+    val colCount = bb.int
+    val globalTablesSpec = (flags and 0x0001) != 0
+    val hasMorePages = (flags and 0x0002) != 0
+    val noMetadata = (flags and 0x0004) != 0
+    if (hasMorePages) {
+      val pageLen = bb.int
+      if (pageLen > 0) bb.position(bb.position() + pageLen)
+    }
+    val columns = ArrayList<String>(colCount)
+    val typeIds = ArrayList<Int>(colCount)
+    if (!noMetadata) {
+      if (globalTablesSpec) {
+        readShortString(bb) // keyspace
+        readShortString(bb) // table
+      }
+      repeat(colCount) {
+        if (!globalTablesSpec) {
+          readShortString(bb) // keyspace
+          readShortString(bb) // table
+        }
+        columns.add(readShortString(bb))
+        typeIds.add(readTypeCode(bb))
+      }
+    } else {
+      repeat(colCount) {
+        columns.add("col_$it")
+        typeIds.add(0x000D) // varchar fallback
+      }
+    }
+    val rowCount = bb.int
+    val rows = mutableListOf<List<String>>()
+    repeat(rowCount) {
+      val row = ArrayList<String>(colCount)
+      for (c in 0 until colCount) {
+        val len = bb.int
+        if (len < 0) {
+          row.add("NULL")
+        } else {
+          val bytes = ByteArray(len)
+          bb.get(bytes)
+          row.add(formatCell(typeIds[c], bytes))
+        }
+      }
+      if (rows.size < MAX_RESULT_ROWS) rows.add(row)
+    }
+    return DbQueryResult(columns, rows, elapsedMs = elapsed)
+  }
+
+  private fun readTypeCode(bb: ByteBuffer): Int {
+    val code = bb.short.toInt() and 0xFFFF
+    when (code) {
+      0x0000 -> readShortString(bb) // custom
+      0x0020, 0x0022 -> readTypeCode(bb) // list, set
+      0x0021 -> { readTypeCode(bb); readTypeCode(bb) } // map
+      0x0030 -> { // UDT
+        readShortString(bb); readShortString(bb)
+        val n = bb.short.toInt() and 0xFFFF
+        repeat(n) { readShortString(bb); readTypeCode(bb) }
+      }
+      0x0031 -> { // tuple
+        val n = bb.short.toInt() and 0xFFFF
+        repeat(n) { readTypeCode(bb) }
+      }
+    }
+    return code
+  }
+
+  private fun formatCell(typeId: Int, bytes: ByteArray): String = runCatching {
+    when (typeId) {
+      0x0001, 0x000A, 0x000D -> String(bytes, StandardCharsets.UTF_8) // ascii, text, varchar
+      0x0002, 0x0005, 0x000B -> ByteBuffer.wrap(bytes).long.toString() // bigint, counter, timestamp
+      0x0004 -> (bytes[0].toInt() != 0).toString() // boolean
+      0x0007 -> ByteBuffer.wrap(bytes).double.toString() // double
+      0x0008 -> ByteBuffer.wrap(bytes).float.toString() // float
+      0x0009 -> ByteBuffer.wrap(bytes).int.toString() // int
+      0x000C, 0x000F -> { // uuid, timeuuid
+        val bb = ByteBuffer.wrap(bytes)
+        UUID(bb.long, bb.long).toString()
+      }
+      0x0013 -> ByteBuffer.wrap(bytes).short.toString() // smallint
+      0x0014 -> bytes[0].toString() // tinyint
+      else -> "0x" + bytes.joinToString("") { "%02x".format(it) }
+    }
+  }.getOrElse { "0x" + bytes.joinToString("") { "%02x".format(it) } }
+
+  private fun writeFrame(output: DataOutputStream, opcode: Int, body: ByteArray) {
+    output.writeByte(0x04) // request v4
+    output.writeByte(0x00) // flags
+    output.writeShort(0) // stream id
+    output.writeByte(opcode)
+    output.writeInt(body.size)
+    output.write(body)
+    output.flush()
+  }
+
+  private fun readFrame(input: DataInputStream): Pair<Int, ByteArray> {
+    val hdr = input.readNBytes(9)
+    if (hdr.size < 9) error("CQL connection closed")
+    val op = hdr[4].toInt() and 0xFF
+    val len = ByteBuffer.wrap(hdr, 5, 4).int
+    if (len < 0 || len > 64 * 1024 * 1024) error("Invalid CQL frame length: $len")
+    val body = input.readNBytes(len)
+    if (body.size < len) error("Truncated CQL frame")
+    return op to body
+  }
+
+  private fun parseError(payload: ByteArray): String {
+    val bb = ByteBuffer.wrap(payload)
+    val code = if (bb.remaining() >= 4) bb.int else 0
+    val msg = if (bb.remaining() >= 2) readShortString(bb) else "CQL error"
+    return "CQL error 0x${code.toString(16)}: $msg"
+  }
+
+  private fun writeString(out: DataOutputStream, text: String) {
+    val bytes = text.toByteArray(StandardCharsets.UTF_8)
+    out.writeShort(bytes.size)
+    out.write(bytes)
+  }
+
+  private fun writeLongString(out: DataOutputStream, text: String) {
+    val bytes = text.toByteArray(StandardCharsets.UTF_8)
+    out.writeInt(bytes.size)
+    out.write(bytes)
+  }
+
+  private fun readShortString(bb: ByteBuffer): String {
+    val len = bb.short.toInt() and 0xFFFF
+    val bytes = ByteArray(len)
+    bb.get(bytes)
+    return String(bytes, StandardCharsets.UTF_8)
+  }
+}

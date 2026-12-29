@@ -1,0 +1,81 @@
+package dev.cobalt.db.client
+
+import dev.cobalt.db.model.CONNECT_TIMEOUT_MS
+import dev.cobalt.db.model.DbClient
+import dev.cobalt.db.model.DbConnectionConfig
+import dev.cobalt.db.model.DbQueryResult
+import dev.cobalt.db.model.READ_TIMEOUT_MS
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.charset.StandardCharsets
+import java.time.Duration
+
+/**
+ * Pure-Kotlin Typesense REST client using the JDK HttpClient.
+ * Uses X-TYPESENSE-API-KEY header with key stored in PasswordSafe.
+ */
+class TypesenseHttpClient : DbClient {
+  private val httpClient: HttpClient = HttpClient.newBuilder()
+    .connectTimeout(Duration.ofMillis(CONNECT_TIMEOUT_MS.toLong()))
+    .build()
+
+  override fun listItems(config: DbConnectionConfig, password: String): List<String> {
+    val result = execute(config, password, "GET /collections")
+    val nameRegex = Regex(""""name"\s*:\s*"([^"]+)"""")
+    return nameRegex.findAll(result.rawText.orEmpty()).map { it.groupValues[1] }.distinct().toList()
+  }
+
+  override fun defaultQueryForItem(config: DbConnectionConfig, item: String): String {
+    return "GET /collections/$item/documents/search?q=*&per_page=20"
+  }
+
+  override fun execute(config: DbConnectionConfig, password: String, query: String): DbQueryResult {
+    val start = System.nanoTime()
+    val (method, path, body) = parseHttpQuery(query)
+    val scheme = if (config.useTls) "https" else "http"
+    val normalizedPath = if (path.startsWith('/')) path else "/$path"
+    val uri = URI.create("$scheme://${config.host}:${config.port}$normalizedPath")
+
+    val builder = HttpRequest.newBuilder(uri)
+      .timeout(Duration.ofMillis(READ_TIMEOUT_MS.toLong()))
+      .header("Content-Type", "application/json")
+    if (password.isNotEmpty()) {
+      builder.header("X-TYPESENSE-API-KEY", password)
+    }
+    when (method) {
+      "POST" -> builder.POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+      "PUT" -> builder.PUT(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+      "PATCH" -> builder.method("PATCH", HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+      "DELETE" -> builder.DELETE()
+      else -> builder.GET()
+    }
+
+    val resp = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+    val elapsed = (System.nanoTime() - start) / 1_000_000
+    val text = resp.body().orEmpty()
+    if (resp.statusCode() !in 200..299) {
+      error("Typesense HTTP ${resp.statusCode()}: ${text.trim()}")
+    }
+    return DbQueryResult(
+      columns = listOf("status", "body"),
+      rows = listOf(listOf(resp.statusCode().toString(), text.take(200))),
+      elapsedMs = elapsed,
+      rawText = text,
+    )
+  }
+}
+
+internal fun parseHttpQuery(raw: String): Triple<String, String, String> {
+  val lines = raw.trim().lines()
+  val first = lines.firstOrNull().orEmpty().trim()
+  val body = if (lines.size > 1) lines.drop(1).joinToString("\n").trim() else ""
+  val parts = first.split(Regex("\\s+"), limit = 2)
+  val knownMethods = setOf("GET", "POST", "PUT", "PATCH", "DELETE")
+  return if (parts.size == 2 && parts[0].uppercase() in knownMethods) {
+    Triple(parts[0].uppercase(), parts[1], body)
+  } else {
+    Triple(if (body.isNotEmpty()) "POST" else "GET", first.ifEmpty { "/" }, body)
+  }
+}
