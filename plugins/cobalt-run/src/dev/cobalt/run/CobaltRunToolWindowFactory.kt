@@ -4,10 +4,12 @@ import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.process.OSProcessHandler
 import com.intellij.execution.process.ProcessAdapter
 import com.intellij.execution.process.ProcessEvent
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.ComboBox
+import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.Key
 import com.intellij.openapi.wm.ToolWindow
 import com.intellij.openapi.wm.ToolWindowFactory
@@ -31,16 +33,21 @@ import javax.swing.JButton
 import javax.swing.JPanel
 import javax.swing.JToggleButton
 import javax.swing.SwingUtilities
+import javax.swing.event.DocumentEvent
+import javax.swing.event.DocumentListener
+
+private const val MAX_OUTPUT_CHARS = 200_000
 
 class CobaltRunToolWindowFactory : ToolWindowFactory, DumbAware {
   override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
     val panel = CobaltRunPanel(project)
     val content = ContentFactory.getInstance().createContent(panel, "", false)
+    Disposer.register(content, panel)
     toolWindow.contentManager.addContent(content)
   }
 }
 
-private class CobaltRunPanel(private val project: Project) : JBPanel<CobaltRunPanel>(BorderLayout(0, 6)) {
+private class CobaltRunPanel(private val project: Project) : JBPanel<CobaltRunPanel>(BorderLayout(0, 6)), Disposable {
   private val dirModel = DefaultComboBoxModel<String>()
   private val dirBox = ComboBox(dirModel)
   private val actionModel = DefaultComboBoxModel<DetectedRunAction>()
@@ -141,7 +148,11 @@ private class CobaltRunPanel(private val project: Project) : JBPanel<CobaltRunPa
 
     dirBox.addActionListener { refreshActions() }
     actionBox.addActionListener { updatePreview() }
-    extraArgsField.addActionListener { updatePreview() }
+    extraArgsField.document.addDocumentListener(object : DocumentListener {
+      override fun insertUpdate(e: DocumentEvent?) = updatePreview()
+      override fun removeUpdate(e: DocumentEvent?) = updatePreview()
+      override fun changedUpdate(e: DocumentEvent?) = updatePreview()
+    })
     runButton.addActionListener { runSelected() }
     stopButton.addActionListener { stopProcess() }
 
@@ -214,13 +225,19 @@ private class CobaltRunPanel(private val project: Project) : JBPanel<CobaltRunPa
         handler.addProcessListener(object : ProcessAdapter() {
           override fun onTextAvailable(event: ProcessEvent, outputType: Key<*>) {
             SwingUtilities.invokeLater {
+              if (activeHandler !== handler) return@invokeLater
               outputArea.append(event.text)
+              val len = outputArea.document.length
+              if (len > MAX_OUTPUT_CHARS) {
+                runCatching { outputArea.document.remove(0, len - MAX_OUTPUT_CHARS) }
+              }
               outputArea.caretPosition = outputArea.document.length
             }
           }
 
           override fun processTerminated(event: ProcessEvent) {
             SwingUtilities.invokeLater {
+              if (activeHandler !== handler) return@invokeLater
               activeHandler = null
               runButton.isEnabled = true
               stopButton.isEnabled = false
@@ -238,6 +255,11 @@ private class CobaltRunPanel(private val project: Project) : JBPanel<CobaltRunPa
         }
       }
     }
+  }
+
+  override fun dispose() {
+    activeHandler?.destroyProcess()
+    activeHandler = null
   }
 
   private fun stopProcess() {
