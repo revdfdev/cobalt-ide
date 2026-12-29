@@ -20,6 +20,11 @@ on:
         default: true
         description: 'whether to make artifacts available for download'
         type: boolean
+      android_ref:
+        default: ''
+        description: 'optional git ref for JetBrains/android checkout'
+        type: string
+        required: false
 
 jobs:
   distributions:
@@ -30,6 +35,7 @@ jobs:
         with:
           product: ${{inputs.product}}
           system_properties: ${{inputs.system_properties}}
+          android_ref: ${{inputs.android_ref}}
       - name: upload-linux-x64
         uses: ./.github/actions/upload_ide
         if: ${{inputs.upload_artifacts}}

@@ -55,7 +55,7 @@ In IntelliJ, **plugins are the native way** — Java, Kotlin, Git, Maven, Gradle
 - [x] Generate OS installer assets in `build/cobalt-images/` (Linux, Windows, macOS)
 - [x] Add `CobaltProperties.kt` and `CobaltInstallersBuildTarget.kt`
 - [x] Register `intellij.cobalt.customization.iml` in `.idea/modules.xml` and add `cobalt-customization/BUILD.bazel`
-- [ ] Verify build locally with Bazel
+- [ ] Verify build in GitHub Actions (`Cobalt.yml`)
 
 ### Phase 1 — Go (`plugins/cobalt-go/`)
 - [x] `GoLanguage`, `GoFileType`, `GoBundle`, `plugin.xml`, `CobaltGoBundle.properties`
@@ -63,7 +63,7 @@ In IntelliJ, **plugins are the native way** — Java, Kotlin, Git, Maven, Gradle
 - [x] `GoSyntaxHighlighter`, `GoColorSettingsPage`, `GoBraceMatcher`, `GoCommenter`
 - [x] `gopls` LSP integration via `platform.lsp.integrationProvider` with missing-binary warning notification
 - [x] Register `intellij.cobalt.go.iml`, write `BUILD.bazel`, and wire into `CobaltProperties.kt`
-- [ ] Verify compile + unit tests locally with Bazel
+- [ ] Verify compile in GitHub Actions (`Cobalt.yml`)
 - [ ] Add `StructureView`, `FoldingBuilder`, and `go run` / `go test` / `go build` run configurations
 
 ### Phase 2 — Rust (`plugins/cobalt-rust/`)
@@ -180,14 +180,66 @@ getPlugins.bat
 
 ---
 
+## Building with GitHub Actions
+
+Cobalt reuses the repo's Docker + GitHub Actions packaging pipeline so you do not need to build installers locally.
+
+- **Workflow:** [`.github/workflows/Cobalt.yml`](.github/workflows/Cobalt.yml)
+- **Triggers:**
+  - Manual: **Actions → Cobalt IDE → Run workflow** (`workflow_dispatch`)
+  - Release tag: push a tag matching `cobalt/v*`
+- **Artifacts produced:** Linux `.tar.gz`, Windows `.exe`, and macOS `.sit` / `.dmg` with `.sha256` checksums (uploaded from `out/cobalt/artifacts`).
+- **Optional inputs:**
+  - `system_properties` — e.g. `-Dintellij.build.target.os=linux` to limit targets
+  - `android_ref` — git ref for `JetBrains/android` (defaults to `master`)
+
+You can also run the exact same Docker build yourself:
+
+```shell
+docker build . --target cobalt --tag cobalt_env
+docker run --rm --user "$(id -u)" --volume "${PWD}:/community" cobalt_env
+```
+
+---
+
 ## Building Locally
 
 > **Note:** Running `./build/jpsModelToBazelCommunityOnly.cmd` currently requires the `android/` checkout because `intellij.compose.ide.plugin.shared.tests` references `intellij.android.common`. Until `android/` is cloned, `BUILD.bazel` files for Cobalt modules are maintained directly using the standard `jps_module` / `ij_plugin` rules.
 
-### Build Cobalt modules
+### Compile Cobalt modules
 
 ```shell
+# Compile branding module and Go plugin
 ./bazel.cmd build //cobalt-customization:customization //plugins/cobalt-go:cobalt.go
+
+# Package the Go plugin zip/descriptor
+./bazel.cmd build //plugins/cobalt-go:cobalt.go_plugin
+
+# Compile via the repo's bt.cmd wrapper
+./tools/bt.cmd build //cobalt-customization:customization //plugins/cobalt-go:cobalt.go
+```
+
+### Run unit tests
+
+```shell
+# Run a specific test class or method
+./tools/bt.cmd <ClassName|FQN>
+./tools/bt.cmd '<ClassName>#<method>'
+
+# Run all tests in a module or package
+./tools/bt.cmd --module <module>
+./tools/bt.cmd --module <module> --filter <package>
+
+# Run via CommunityRunTestsBuildTarget (CI-style)
+./tests.cmd -Dintellij.build.test.patterns=com.intellij.util.ArrayUtilTest
+```
+
+> **Note:** `plugins/cobalt-go/` does not have unit tests yet. Once added, run them with `./tools/bt.cmd --module intellij.cobalt.go`.
+
+### Check Bazel file formatting
+
+```shell
+./bazel.cmd run //:format.check
 ```
 
 ### Build upstream IntelliJ Community / run from source
@@ -199,9 +251,9 @@ getPlugins.bat
 ### Build Cobalt installers (Linux / Windows)
 
 ```shell
-# Linux + Windows distributions use build/src/CobaltInstallersBuildTarget.kt
+# Builds Cobalt distributions using build/src/CobaltInstallersBuildTarget.kt
 # Options live in platform/build-scripts/src/org/jetbrains/intellij/build/BuildOptions.kt
-./installers.cmd -Dintellij.build.target.os=current
+./cobalt_installers.cmd -Dintellij.build.target.os=current
 ```
 
 For Windows `.exe` installers built on Linux, install NSIS (`makensis`). Windows `.zip` and Linux `.tar.gz` work without NSIS.

@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM registry.jetbrains.team/p/ij/docker-hub/ubuntu:22.04@sha256:ce941a2a18bbb922e434d6d6d2b31e571a5c3826eaf6ada0a41dcc905bd2d906 AS build_env
+FROM ubuntu:22.04 AS build_env
 LABEL Description="IDE Build Environment"
 RUN apt-get update && \
     apt-get install -y \
@@ -48,3 +48,7 @@ ENTRYPOINT ["/bin/sh", "./installers.cmd"]
 FROM build_env AS pycharm
 LABEL Description="PyCharm Build Environment"
 ENTRYPOINT ["/bin/sh", "./python/installers.cmd"]
+
+FROM build_env AS cobalt
+LABEL Description="Cobalt IDE Build Environment"
+ENTRYPOINT ["/bin/sh", "./cobalt_installers.cmd"]

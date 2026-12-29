@@ -194,6 +194,25 @@ community_build_target(
     runtime_deps = [":build"],
 )
 
+community_build_target(
+    name = "cobalt_installers",
+    main_class = "CobaltInstallersBuildTarget",
+    runtime_deps = [":build"],
+)
+
+# Use this target for local development only. Do not use it for CI builds.
+# It builds Cobalt installers for the current OS and architecture.
+community_build_target(
+    name = "cobalt_installers_local",
+    jvm_flags = [
+        "-Dintellij.build.target.os=current",
+        "-Dintellij.build.target.arch=current",
+        "-Dintellij.build.skip.build.steps=search_index,sources_archive,scramble,maven_artifacts,mac_dmg,windows_exe_installer,linux_tar_gz_without_jre",
+    ],
+    main_class = "CobaltInstallersBuildTarget",
+    runtime_deps = [":build"],
+)
+
 java_binary(
     name = "run_tests_build_target",
     add_opens = INTELLIJ_ADD_OPENS,

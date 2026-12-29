@@ -1,0 +1,26 @@
+name: Cobalt IDE
+on:
+  push:
+    tags:
+      - 'cobalt/v*'
+  workflow_dispatch:
+    inputs:
+      system_properties:
+        description: 'Optional JVM system properties passed to CobaltInstallersBuildTarget (e.g. -Dintellij.build.target.os=linux)'
+        type: string
+        default: ''
+        required: false
+      android_ref:
+        description: 'Git ref to check out from JetBrains/android'
+        type: string
+        default: 'master'
+        required: false
+
+jobs:
+  build:
+    uses: ./.github/workflows/ide_build_and_upload.yml
+    with:
+      artifacts_dir: out/cobalt/artifacts
+      product: cobalt
+      system_properties: ${{ inputs.system_properties }}
+      android_ref: ${{ inputs.android_ref || 'master' }}
