@@ -1,5 +1,6 @@
 package dev.cobalt.erlang.lsp
 
+import com.intellij.execution.ExecutionException
 import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.configurations.PathEnvironmentVariableUtil
 import com.intellij.icons.AllIcons
@@ -12,12 +13,16 @@ import com.intellij.platform.lsp.api.LspIntegrationProvider
 import com.intellij.platform.lsp.api.ProjectWideLspClientDescriptor
 import com.intellij.platform.lsp.api.lsWidget.LspClientWidgetItem
 import dev.cobalt.erlang.ErlangBundle
+import java.nio.file.Path
+import java.util.Collections
+import java.util.WeakHashMap
 
 private val ERLANG_EXTENSIONS = setOf("erl", "hrl", "escript")
+private val notifiedProjects: MutableSet<Project> = Collections.newSetFromMap(WeakHashMap())
 
 class ErlangLspIntegrationProvider : LspIntegrationProvider {
   override fun fileOpened(project: Project, file: VirtualFile, clientStarter: LspIntegrationProvider.LspClientStarter) {
-    if (file.extension in ERLANG_EXTENSIONS) {
+    if (isErlangFile(file)) {
       clientStarter.ensureClientStarted(ErlangLspServerDescriptor(project))
     }
   }
@@ -28,20 +33,30 @@ class ErlangLspIntegrationProvider : LspIntegrationProvider {
 }
 
 class ErlangLspServerDescriptor(project: Project) : ProjectWideLspClientDescriptor(project, "Erlang (ELP / erlang_ls)") {
-  override fun isSupportedFile(file: VirtualFile): Boolean = file.extension in ERLANG_EXTENSIONS
+  override fun isSupportedFile(file: VirtualFile): Boolean = isErlangFile(file)
 
   override fun createCommandLine(): GeneralCommandLine {
     val binary = findErlangLspPath()
     if (binary == null) {
       val msg = ErlangBundle.message("erlang.lsp.executable.not.found")
-      NotificationGroupManager.getInstance()
-        .getNotificationGroup("Cobalt Erlang LSP")
-        ?.createNotification(ErlangBundle.message("erlang.lsp.notification.title"), msg, NotificationType.WARNING)
-        ?.notify(project)
-      throw IllegalStateException(msg)
+      val shouldNotify = synchronized(notifiedProjects) { notifiedProjects.add(project) }
+      if (shouldNotify) {
+        NotificationGroupManager.getInstance()
+          .getNotificationGroup("Cobalt Erlang LSP")
+          ?.createNotification(ErlangBundle.message("erlang.lsp.notification.title"), msg, NotificationType.WARNING)
+          ?.notify(project)
+      }
+      throw ExecutionException(msg)
     }
-    return if (binary.endsWith("elp")) GeneralCommandLine(binary, "server") else GeneralCommandLine(binary)
+    return if (isElpBinary(binary)) GeneralCommandLine(binary, "server") else GeneralCommandLine(binary)
   }
+}
+
+private fun isErlangFile(file: VirtualFile): Boolean = file.extension?.lowercase() in ERLANG_EXTENSIONS
+
+private fun isElpBinary(binary: String): Boolean {
+  val stem = Path.of(binary).fileName.toString().substringBefore('.')
+  return stem.equals("elp", ignoreCase = true)
 }
 
 private fun findErlangLspPath(): String? {
