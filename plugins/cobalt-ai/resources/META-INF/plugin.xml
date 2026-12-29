@@ -1,0 +1,30 @@
+<idea-plugin>
+  <id>dev.cobalt.ai</id>
+  <name>Cobalt AI</name>
+  <category>Other Tools</category>
+  <description><![CDATA[
+    Right-sidebar AI panel for Cobalt hosting Claude Code (claude) and Google Antigravity (agy)
+    directly inside the active project root.
+  ]]></description>
+  <vendor>Cobalt</vendor>
+
+  <dependencies>
+    <module name="intellij.platform.core"/>
+    <module name="intellij.platform.core.impl"/>
+    <module name="intellij.platform.core.ui"/>
+    <module name="intellij.platform.ide"/>
+    <module name="intellij.platform.ide.core"/>
+    <module name="intellij.platform.lang"/>
+    <module name="intellij.platform.util.ui"/>
+  </dependencies>
+
+  <extensions defaultExtensionNs="com.intellij">
+    <toolWindow id="Cobalt AI"
+                anchor="right"
+                icon="AllIcons.Actions.Lightning"
+                factoryClass="dev.cobalt.ai.CobaltAiToolWindowFactory"/>
+  </extensions>
+
+  <resource-bundle>messages.CobaltAiBundle</resource-bundle>
+  <content namespace="jetbrains"/>
+</idea-plugin>

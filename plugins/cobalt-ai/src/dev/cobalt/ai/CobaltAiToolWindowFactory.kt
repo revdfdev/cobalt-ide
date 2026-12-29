@@ -1,0 +1,215 @@
+package dev.cobalt.ai
+
+import com.intellij.execution.configurations.GeneralCommandLine
+import com.intellij.execution.configurations.PathEnvironmentVariableUtil
+import com.intellij.openapi.Disposable
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.project.DumbAware
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.wm.ToolWindow
+import com.intellij.openapi.wm.ToolWindowFactory
+import com.intellij.ui.components.JBLabel
+import com.intellij.ui.components.JBScrollPane
+import com.intellij.ui.content.ContentFactory
+import com.intellij.util.ui.JBUI
+import java.awt.BorderLayout
+import java.awt.FlowLayout
+import java.awt.Font
+import java.awt.event.KeyAdapter
+import java.awt.event.KeyEvent
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.nio.charset.StandardCharsets
+import java.util.concurrent.atomic.AtomicReference
+import javax.swing.JButton
+import javax.swing.JPanel
+import javax.swing.JTextArea
+import javax.swing.SwingUtilities
+
+private val ANSI_REGEX = Regex("\u001B\\[[;?0-9]*[ -/]*[@-~]")
+
+class CobaltAiToolWindowFactory : ToolWindowFactory, DumbAware {
+  override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
+    val contentFactory = ContentFactory.getInstance()
+
+    val claudePanel = CobaltAgentPanel(
+      project = project,
+      agentName = CobaltAiBundle.message("ai.tab.claude"),
+      binaryName = "claude",
+      overrideProperty = "cobalt.ai.claude.path",
+      argsBuilder = { prompt -> listOf("-p", prompt) },
+    )
+    val antigravityPanel = CobaltAgentPanel(
+      project = project,
+      agentName = CobaltAiBundle.message("ai.tab.antigravity"),
+      binaryName = "agy",
+      overrideProperty = "cobalt.ai.agy.path",
+      argsBuilder = { prompt -> listOf("-p", prompt) },
+    )
+
+    val claudeContent = contentFactory.createContent(claudePanel, CobaltAiBundle.message("ai.tab.claude"), false)
+    Disposer.register(claudeContent, claudePanel)
+    toolWindow.contentManager.addContent(claudeContent)
+
+    val agyContent = contentFactory.createContent(antigravityPanel, CobaltAiBundle.message("ai.tab.antigravity"), false)
+    Disposer.register(agyContent, antigravityPanel)
+    toolWindow.contentManager.addContent(agyContent)
+  }
+}
+
+private class CobaltAgentPanel(
+  private val project: Project,
+  private val agentName: String,
+  private val binaryName: String,
+  private val overrideProperty: String,
+  private val argsBuilder: (String) -> List<String>,
+) : JPanel(BorderLayout()), Disposable {
+
+  private val statusLabel = JBLabel()
+  private val outputArea = JTextArea().apply {
+    isEditable = false
+    lineWrap = true
+    wrapStyleWord = true
+    font = Font(Font.MONOSPACED, Font.PLAIN, 12)
+    margin = JBUI.insets(8)
+  }
+  private val promptArea = JTextArea(3, 30).apply {
+    lineWrap = true
+    wrapStyleWord = true
+    toolTipText = CobaltAiBundle.message("ai.prompt.tooltip")
+    margin = JBUI.insets(6)
+  }
+  private val sendButton = JButton(CobaltAiBundle.message("ai.button.send"))
+  private val stopButton = JButton(CobaltAiBundle.message("ai.button.stop")).apply { isEnabled = false }
+  private val clearButton = JButton(CobaltAiBundle.message("ai.button.clear"))
+  private val activeProcess = AtomicReference<Process?>(null)
+
+  init {
+    val header = JPanel(BorderLayout()).apply {
+      border = JBUI.Borders.empty(6, 8)
+      add(statusLabel, BorderLayout.CENTER)
+    }
+
+    val controls = JPanel(FlowLayout(FlowLayout.RIGHT, 4, 0)).apply {
+      add(clearButton)
+      add(stopButton)
+      add(sendButton)
+    }
+
+    val inputPanel = JPanel(BorderLayout(0, 4)).apply {
+      border = JBUI.Borders.empty(6, 8)
+      add(JBScrollPane(promptArea), BorderLayout.CENTER)
+      add(controls, BorderLayout.SOUTH)
+    }
+
+    add(header, BorderLayout.NORTH)
+    add(JBScrollPane(outputArea), BorderLayout.CENTER)
+    add(inputPanel, BorderLayout.SOUTH)
+
+    sendButton.addActionListener { sendPrompt() }
+    stopButton.addActionListener { stopProcess() }
+    clearButton.addActionListener { outputArea.text = "" }
+
+    promptArea.addKeyListener(object : KeyAdapter() {
+      override fun keyPressed(e: KeyEvent) {
+        if (e.keyCode == KeyEvent.VK_ENTER && e.isControlDown) {
+          e.consume()
+          sendPrompt()
+        }
+      }
+    })
+
+    refreshStatus()
+  }
+
+  private fun findBinary(): String? {
+    val explicit = System.getProperty(overrideProperty)
+    if (!explicit.isNullOrBlank()) return explicit
+    return PathEnvironmentVariableUtil.findFirst(binaryName)?.toString()
+  }
+
+  private fun refreshStatus() {
+    val binary = findBinary()
+    statusLabel.text = if (binary != null) {
+      CobaltAiBundle.message("ai.status.found", binary)
+    } else {
+      CobaltAiBundle.message("ai.status.missing", binaryName, overrideProperty)
+    }
+  }
+
+  private fun sendPrompt() {
+    val prompt = promptArea.text.trim()
+    if (prompt.isEmpty() || activeProcess.get() != null) return
+
+    val binary = findBinary()
+    if (binary == null) {
+      appendText("\n[${CobaltAiBundle.message("ai.status.missing", binaryName, overrideProperty)}]\n")
+      refreshStatus()
+      return
+    }
+
+    promptArea.text = ""
+    appendText("\n> $prompt\n\n")
+    setRunning(true)
+
+    val workDir = project.basePath
+    val cmd = GeneralCommandLine(binary)
+      .withParameters(argsBuilder(prompt))
+      .withCharset(StandardCharsets.UTF_8)
+      .withRedirectErrorStream(true)
+    if (!workDir.isNullOrBlank()) {
+      cmd.withWorkDirectory(workDir)
+    }
+
+    ApplicationManager.getApplication().executeOnPooledThread {
+      var process: Process? = null
+      try {
+        process = cmd.createProcess()
+        activeProcess.set(process)
+        BufferedReader(InputStreamReader(process.inputStream, StandardCharsets.UTF_8)).use { reader ->
+          var line: String?
+          while (reader.readLine().also { line = it } != null) {
+            appendText(ANSI_REGEX.replace(line ?: "", "") + "\n")
+          }
+        }
+        val exitCode = process.waitFor()
+        if (exitCode != 0) {
+          appendText("\n[$agentName exited with code $exitCode]\n")
+        }
+      } catch (e: Exception) {
+        appendText("\n[$agentName error: ${e.message ?: e.javaClass.simpleName}]\n")
+      } finally {
+        activeProcess.compareAndSet(process, null)
+        SwingUtilities.invokeLater { setRunning(false) }
+      }
+    }
+  }
+
+  private fun stopProcess() {
+    activeProcess.getAndSet(null)?.destroyForcibly()
+    setRunning(false)
+    appendText("\n[$agentName stopped]\n")
+  }
+
+  private fun setRunning(running: Boolean) {
+    sendButton.isEnabled = !running
+    stopButton.isEnabled = running
+    if (running) {
+      statusLabel.text = CobaltAiBundle.message("ai.status.running")
+    } else {
+      refreshStatus()
+    }
+  }
+
+  private fun appendText(text: String) {
+    SwingUtilities.invokeLater {
+      outputArea.append(text)
+      outputArea.caretPosition = outputArea.document.length
+    }
+  }
+
+  override fun dispose() {
+    activeProcess.getAndSet(null)?.destroyForcibly()
+  }
+}

@@ -403,6 +403,7 @@
       <module fileurl="file://$PROJECT_DIR$/plugins/built-in-help/intellij.builtInHelp.iml" filepath="$PROJECT_DIR$/plugins/built-in-help/intellij.builtInHelp.iml" />
       <module fileurl="file://$PROJECT_DIR$/plugins/built-in-help/intellij.builtInHelp.tests.iml" filepath="$PROJECT_DIR$/plugins/built-in-help/intellij.builtInHelp.tests.iml" />
       <module fileurl="file://$PROJECT_DIR$/plugins/classic-ui/intellij.classic.ui.iml" filepath="$PROJECT_DIR$/plugins/classic-ui/intellij.classic.ui.iml" />
+      <module fileurl="file://$PROJECT_DIR$/plugins/cobalt-ai/intellij.cobalt.ai.iml" filepath="$PROJECT_DIR$/plugins/cobalt-ai/intellij.cobalt.ai.iml" />
       <module fileurl="file://$PROJECT_DIR$/plugins/cobalt-cpp/intellij.cobalt.cpp.iml" filepath="$PROJECT_DIR$/plugins/cobalt-cpp/intellij.cobalt.cpp.iml" />
       <module fileurl="file://$PROJECT_DIR$/cobalt-customization/intellij.cobalt.customization.iml" filepath="$PROJECT_DIR$/cobalt-customization/intellij.cobalt.customization.iml" />
       <module fileurl="file://$PROJECT_DIR$/plugins/cobalt-erlang/intellij.cobalt.erlang.iml" filepath="$PROJECT_DIR$/plugins/cobalt-erlang/intellij.cobalt.erlang.iml" />
