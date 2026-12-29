@@ -1,0 +1,56 @@
+load("@community//build:jps_module.bzl", "jps_module")
+load("@community//platform/build-scripts/bazel-rules:ij_plugin.bzl", "ij_plugin")
+load("@rules_jvm//:jvm.bzl", "jvm_library")
+
+### auto-generated section `build intellij.cobalt.run` start
+jvm_library(
+    name = "cobalt.run",
+    srcs = glob(
+        [
+            "src/**/*.kt",
+            "src/**/*.java",
+            "src/**/*.form",
+        ],
+        allow_empty = True,
+    ),
+    module_name = "intellij.cobalt.run",
+    resource_strip_prefix = "resources",
+    resources = glob(
+        ["resources/**/*"],
+    ),
+    visibility = ["//visibility:public"],
+    runtime_deps = [
+        # do not sort,
+        "//platform/core-ui",
+    ],
+    deps = [
+        # do not sort,
+        "@lib//:kotlin-stdlib",
+        "//platform/core-api:core",
+        "//platform/core-impl",
+        "//platform/ide-core",
+        "//platform/lang-api:lang",
+        "//platform/platform-api:ide",
+        "//platform/platform-util-io:ide-util-io",
+        "//platform/projectModel-api:projectModel",
+        "//platform/util:util-ui",
+    ],
+)
+### auto-generated section `build intellij.cobalt.run` end
+
+### auto-generated section `plugin intellij.cobalt.run` start
+ij_plugin(
+    name = "cobalt.run_plugin",
+    descriptor_module = ":cobalt.run",
+    visibility = ["//visibility:public"],
+)
+### auto-generated section `plugin intellij.cobalt.run` end
+
+### auto-generated section `iml intellij.cobalt.run` start
+jps_module(
+    name = "intellij.cobalt.run",
+    descriptors = ["resources/META-INF/plugin.xml"],
+    plugin = True,
+    target = "cobalt.run",
+)
+### auto-generated section `iml intellij.cobalt.run` end

@@ -73,6 +73,7 @@ open class CobaltProperties(private val communityHomeDir: Path) : IdeaCommunityP
           "intellij.cobalt.workspace",
           "intellij.cobalt.vcs",
           "intellij.cobalt.db",
+          "intellij.cobalt.run",
         ),
       )
 

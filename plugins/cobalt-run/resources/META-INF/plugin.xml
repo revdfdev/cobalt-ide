@@ -1,0 +1,33 @@
+<idea-plugin>
+  <id>dev.cobalt.run</id>
+  <name>Cobalt Run</name>
+  <category>Build Tools</category>
+  <description><![CDATA[
+    Simple 4-field Run Configuration tool window for Cobalt. Auto-detects Go, Rust, Erlang,
+    Node.js, Vite, Next.js, NestJS, Vue, Svelte, OCaml, and C/C++ projects with live command
+    preview and missing-tool install hints.
+  ]]></description>
+  <vendor>Cobalt</vendor>
+
+  <dependencies>
+    <module name="intellij.platform.core"/>
+    <module name="intellij.platform.core.impl"/>
+    <module name="intellij.platform.core.ui"/>
+    <module name="intellij.platform.ide"/>
+    <module name="intellij.platform.ide.core"/>
+    <module name="intellij.platform.lang"/>
+    <module name="intellij.platform.projectModel"/>
+    <module name="intellij.platform.util.ui"/>
+  </dependencies>
+
+  <extensions defaultExtensionNs="com.intellij">
+    <toolWindow id="Cobalt Run"
+                anchor="bottom"
+                icon="AllIcons.Actions.Execute"
+                factoryClass="dev.cobalt.run.CobaltRunToolWindowFactory"/>
+    <notificationGroup id="Cobalt Run" displayType="BALLOON"/>
+  </extensions>
+
+  <resource-bundle>messages.CobaltRunBundle</resource-bundle>
+  <content namespace="jetbrains"/>
+</idea-plugin>
