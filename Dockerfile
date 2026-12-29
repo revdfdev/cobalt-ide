@@ -1,4 +1,5 @@
 # syntax=docker/dockerfile:1
+# Modified by the Cobalt project.
 FROM ubuntu:22.04 AS build_env
 LABEL Description="IDE Build Environment"
 RUN apt-get update && \

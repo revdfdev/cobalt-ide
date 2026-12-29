@@ -1,3 +1,11 @@
+Cobalt
+Copyright 2026 Cobalt contributors
+https://github.com/revdfdev/cobalt-ide
+
+Cobalt is a modified version of IntelliJ IDEA. The Git history of the repository shows each changed file.
+Cobalt is an independent project. JetBrains does not make, sponsor or support it.
+JetBrains and IntelliJ IDEA are trademarks of JetBrains s.r.o.
+
 This software includes code from IntelliJ IDEA
 Copyright (C) JetBrains s.r.o.
 https://www.jetbrains.com/idea/

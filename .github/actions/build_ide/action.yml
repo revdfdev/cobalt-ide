@@ -1,3 +1,4 @@
+# Modified by the Cobalt project.
 inputs:
   product:
     description: 'a product, available options: intellij_idea, pycharm'
