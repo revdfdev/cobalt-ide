@@ -73,6 +73,24 @@ class CobaltAiToolWindowFactory : ToolWindowFactory, DumbAware {
   }
 }
 
+/** Remembers a stop request, because the user can press Stop before the process exists. */
+private class AgentRun {
+  private var process: Process? = null
+  private var isStopped = false
+
+  @Synchronized
+  fun attach(process: Process) {
+    this.process = process
+    if (isStopped) process.destroyForcibly()
+  }
+
+  @Synchronized
+  fun stop() {
+    isStopped = true
+    process?.destroyForcibly()
+  }
+}
+
 private class CobaltAgentPanel(
   private val project: Project,
   private val agentName: String,
@@ -99,7 +117,7 @@ private class CobaltAgentPanel(
   private val sendButton = JButton(CobaltAiBundle.message("ai.button.send"))
   private val stopButton = JButton(CobaltAiBundle.message("ai.button.stop")).apply { isEnabled = false }
   private val clearButton = JButton(CobaltAiBundle.message("ai.button.clear"))
-  private val activeProcess = AtomicReference<Process?>(null)
+  private val activeRun = AtomicReference<AgentRun?>(null)
 
   init {
     val header = JPanel(BorderLayout(4, 0)).apply {
@@ -158,7 +176,7 @@ private class CobaltAgentPanel(
 
   private fun sendPrompt() {
     val prompt = promptArea.text.trim()
-    if (prompt.isEmpty() || activeProcess.get() != null) return
+    if (prompt.isEmpty() || activeRun.get() != null) return
 
     val binary = findBinary()
     if (binary == null) {
@@ -167,6 +185,8 @@ private class CobaltAgentPanel(
       return
     }
 
+    val run = AgentRun()
+    activeRun.set(run)
     promptArea.text = ""
     appendText("\n> $prompt\n\n")
     setRunning(true)
@@ -181,31 +201,31 @@ private class CobaltAgentPanel(
     }
 
     ApplicationManager.getApplication().executeOnPooledThread {
-      var process: Process? = null
       try {
-        process = cmd.createProcess()
-        activeProcess.set(process)
+        val process = cmd.createProcess()
+        run.attach(process)
         BufferedReader(InputStreamReader(process.inputStream, StandardCharsets.UTF_8)).use { reader ->
           var line: String?
           while (reader.readLine().also { line = it } != null) {
-            appendText(ANSI_REGEX.replace(line ?: "", "") + "\n")
+            if (activeRun.get() === run) appendText(ANSI_REGEX.replace(line ?: "", "") + "\n")
           }
         }
         val exitCode = process.waitFor()
-        if (exitCode != 0) {
+        if (exitCode != 0 && activeRun.get() === run) {
           appendText("\n[$agentName exited with code $exitCode]\n")
         }
       } catch (e: Exception) {
-        appendText("\n[$agentName error: ${e.message ?: e.javaClass.simpleName}]\n")
+        if (activeRun.get() === run) appendText("\n[$agentName error: ${e.message ?: e.javaClass.simpleName}]\n")
       } finally {
-        activeProcess.compareAndSet(process, null)
-        SwingUtilities.invokeLater { setRunning(false) }
+        SwingUtilities.invokeLater {
+          if (activeRun.compareAndSet(run, null)) setRunning(false)
+        }
       }
     }
   }
 
   private fun stopProcess() {
-    activeProcess.getAndSet(null)?.destroyForcibly()
+    activeRun.getAndSet(null)?.stop()
     setRunning(false)
     appendText("\n[$agentName stopped]\n")
   }
@@ -247,6 +267,6 @@ private class CobaltAgentPanel(
   }
 
   override fun dispose() {
-    activeProcess.getAndSet(null)?.destroyForcibly()
+    activeRun.getAndSet(null)?.stop()
   }
 }

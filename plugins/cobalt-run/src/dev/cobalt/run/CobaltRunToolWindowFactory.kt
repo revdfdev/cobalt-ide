@@ -47,6 +47,24 @@ class CobaltRunToolWindowFactory : ToolWindowFactory, DumbAware {
   }
 }
 
+/** Remembers a stop request, because the user can press Stop before the process exists. */
+private class RunSession {
+  private var handler: OSProcessHandler? = null
+  private var isStopped = false
+
+  @Synchronized
+  fun attach(handler: OSProcessHandler) {
+    this.handler = handler
+    if (isStopped) handler.destroyProcess()
+  }
+
+  @Synchronized
+  fun stop() {
+    isStopped = true
+    handler?.destroyProcess()
+  }
+}
+
 private class CobaltRunPanel(private val project: Project) : JBPanel<CobaltRunPanel>(BorderLayout(0, 6)), Disposable {
   private val dirModel = DefaultComboBoxModel<String>()
   private val dirBox = ComboBox(dirModel)
@@ -71,7 +89,7 @@ private class CobaltRunPanel(private val project: Project) : JBPanel<CobaltRunPa
   private val stopButton = JButton(CobaltRunBundle.message("run.toolwindow.stop")).apply { isEnabled = false }
 
   @Volatile
-  private var activeHandler: OSProcessHandler? = null
+  private var activeSession: RunSession? = null
 
   init {
     border = JBUI.Borders.empty(6)
@@ -194,7 +212,7 @@ private class CobaltRunPanel(private val project: Project) : JBPanel<CobaltRunPa
     } else {
       hintLabel.text = ""
     }
-    runButton.isEnabled = activeHandler == null
+    runButton.isEnabled = activeSession == null
   }
 
   private fun runSelected() {
@@ -214,6 +232,8 @@ private class CobaltRunPanel(private val project: Project) : JBPanel<CobaltRunPa
       }
     }
 
+    val session = RunSession()
+    activeSession = session
     outputArea.text = "$ ${previewField.text}\n"
     runButton.isEnabled = false
     stopButton.isEnabled = true
@@ -221,11 +241,10 @@ private class CobaltRunPanel(private val project: Project) : JBPanel<CobaltRunPa
     ApplicationManager.getApplication().executeOnPooledThread {
       try {
         val handler = OSProcessHandler(cmd)
-        activeHandler = handler
         handler.addProcessListener(object : ProcessAdapter() {
           override fun onTextAvailable(event: ProcessEvent, outputType: Key<*>) {
             SwingUtilities.invokeLater {
-              if (activeHandler !== handler) return@invokeLater
+              if (activeSession !== session) return@invokeLater
               outputArea.append(event.text)
               val len = outputArea.document.length
               if (len > MAX_OUTPUT_CHARS) {
@@ -237,8 +256,8 @@ private class CobaltRunPanel(private val project: Project) : JBPanel<CobaltRunPa
 
           override fun processTerminated(event: ProcessEvent) {
             SwingUtilities.invokeLater {
-              if (activeHandler !== handler) return@invokeLater
-              activeHandler = null
+              if (activeSession !== session) return@invokeLater
+              activeSession = null
               runButton.isEnabled = true
               stopButton.isEnabled = false
               outputArea.append("\n${CobaltRunBundle.message("run.toolwindow.exit", event.exitCode)}\n")
@@ -246,9 +265,11 @@ private class CobaltRunPanel(private val project: Project) : JBPanel<CobaltRunPa
           }
         })
         handler.startNotify()
+        session.attach(handler)
       } catch (ex: Exception) {
         SwingUtilities.invokeLater {
-          activeHandler = null
+          if (activeSession !== session) return@invokeLater
+          activeSession = null
           runButton.isEnabled = true
           stopButton.isEnabled = false
           outputArea.append("\n${CobaltRunBundle.message("run.toolwindow.failed", ex.message ?: ex.javaClass.simpleName)}\n")
@@ -258,13 +279,13 @@ private class CobaltRunPanel(private val project: Project) : JBPanel<CobaltRunPa
   }
 
   override fun dispose() {
-    activeHandler?.destroyProcess()
-    activeHandler = null
+    activeSession?.stop()
+    activeSession = null
   }
 
   private fun stopProcess() {
-    activeHandler?.destroyProcess()
-    activeHandler = null
+    activeSession?.stop()
+    activeSession = null
     runButton.isEnabled = true
     stopButton.isEnabled = false
     outputArea.append("\n${CobaltRunBundle.message("run.toolwindow.stopped")}\n")
