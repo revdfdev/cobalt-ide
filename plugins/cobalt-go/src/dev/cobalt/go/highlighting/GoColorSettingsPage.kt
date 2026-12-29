@@ -27,7 +27,7 @@ class GoColorSettingsPage : ColorSettingsPage {
     AttributesDescriptor(GoBundle.message("go.color.dot"), GoHighlighterColors.DOT),
   )
 
-  override fun getIcon(): Icon = AllIcons.Language.Go
+  override fun getIcon(): Icon = AllIcons.Language.GO
   override fun getHighlighter(): SyntaxHighlighter = GoSyntaxHighlighter()
   override fun getDemoText(): String = """
     // Cobalt Go sample

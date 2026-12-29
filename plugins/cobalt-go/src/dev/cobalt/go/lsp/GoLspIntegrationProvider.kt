@@ -21,7 +21,7 @@ class GoLspIntegrationProvider : LspIntegrationProvider {
   }
 
   override fun createWidgetItem(lspClient: LspClient, currentFile: VirtualFile?): LspClientWidgetItem {
-    return LspClientWidgetItem(lspClient, currentFile, AllIcons.Language.Go)
+    return LspClientWidgetItem(lspClient, currentFile, AllIcons.Language.GO)
   }
 }
 

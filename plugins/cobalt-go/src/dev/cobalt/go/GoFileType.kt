@@ -8,5 +8,5 @@ object GoFileType : LanguageFileType(GoLanguage) {
   override fun getName(): String = "Go"
   override fun getDescription(): String = GoBundle.message("go.filetype.description")
   override fun getDefaultExtension(): String = "go"
-  override fun getIcon(): Icon = AllIcons.Language.Go
+  override fun getIcon(): Icon = AllIcons.Language.GO
 }
