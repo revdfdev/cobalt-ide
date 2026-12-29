@@ -28,7 +28,7 @@ Stays the same: upstream `platform/`, `community-resources/`, `IdeaCommunityProp
 
 ## Slices
 1. Wait for CI run `52507003157` baseline result → R1, R3, R5 (Go/Rust/Erlang)
-2. Strip unused bloat (keeping `intellij.webp`), suppress JetBrains AI, override `uninstallFeedbackUrl`, and verify all 6 language plugins in CI → R2, R3, R4, R5, R12
+2. Strip unused bloat (keeping `intellij.webp`), set `buildAllCompatiblePlugins = false`, suppress JetBrains AI, override `uninstallFeedbackUrl`, and verify all 6 language plugins in CI → R2, R3, R4, R5, R12
 3. Ship Cobalt Two-Tone & Cobalt Obsidian themes → R10
 4. Build `plugins/cobalt-workspace/` (multi-folder `.cobalt-workspace`) → R11
 5. Build `plugins/cobalt-vcs/` and remove built-in Git/GitHub/GitLab plugins → R6
@@ -65,7 +65,8 @@ Wait for GitHub Actions run `52512693619` to finish, then start slice 2 (bloat r
 - D7, P3, parked by user: `Dockerfile` uses unpinned `ubuntu:22.04` for public GitHub runner compatibility.
 
 ## Proposed scope
+- Simple shared Cobalt Run Configuration UI across all 6 languages: auto-detects `go.mod`, `Cargo.toml`, `rebar.config`, `package.json`/Vite, `dune-project`, and `CMakeLists.txt`/`Makefile`; 4 plain fields max (Action dropdown, live read-only command preview, Working directory, collapsed Args/Env), inline help text, missing-tool install hints, and gutter Run buttons on `main()` and `package.json` scripts.
+- Native language polish layer across all 6 plugins: New File actions + File Templates, `FoldingBuilder`, `StructureView`, `QuoteHandler` / Enter handlers, Live Templates, external formatters (`gofmt`, `rustfmt`, `prettier`, `clang-format`, `ocamlformat`, `rebar3 fmt`), and New Project Wizard templates.
 - Cassandra / ScyllaDB (CQL) support in `plugins/cobalt-db/` if the user later adopts them.
-- `StructureView`, `FoldingBuilder`, and build/run configurations (`go run`/`go build`, Cargo, `rebar3`, Node/npm/Vite, `dune`, CMake/Make) for each of the 6 language plugins.
 - Bundling Android Studio modules (`intellij.android.*`) if the user later chooses to ship Android built-in.
 - Release signing and publishing for Linux `.tar.gz`, Windows `.exe`, and macOS `.dmg`.
