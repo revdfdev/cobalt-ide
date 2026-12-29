@@ -41,8 +41,9 @@ In IntelliJ, **plugins are the native way** — Java, Kotlin, Git, Maven, Gradle
 | **Go** | [`plugins/cobalt-go/`](plugins/cobalt-go) | Lexer, parser, PSI, highlighting, braces, commenter | `gopls` | `go` SDK, `go run`/`build`/`test`, `gofmt` | Initial plugin written (unverified by Bazel) |
 | **Rust** | [`plugins/cobalt-rust/`](plugins/cobalt-rust) | Lexer, parser, PSI, highlighting, braces, commenter | `rust-analyzer` | `rustup` / Cargo (`run`, `test`, `clippy`, `rustfmt`) | Initial plugin written (building in CI) |
 | **Erlang** | [`plugins/cobalt-erlang/`](plugins/cobalt-erlang) | Lexer, parser, PSI, highlighting, braces, commenter | `elp` (or `erlang_ls`) | OTP SDK, `rebar3` (`compile`, `eunit`, `ct`) | Initial plugin written |
-| **React + TS + JS + Node.js/npm** | `plugins/cobalt-web/` | Planned | `typescript-language-server` | Node, npm/pnpm/bun, `package.json` scripts, Vite dev/build | Planned |
-| **OCaml** | `plugins/cobalt-ocaml/` | Planned | `ocamllsp` | `dune` (`build`, `test`, `exec`) | Planned |
+| **React + TS + JS + Node.js/npm** | [`plugins/cobalt-web/`](plugins/cobalt-web) | Lexer, parser, PSI, highlighting, braces, commenter | `typescript-language-server` | Node, npm/pnpm/bun, `package.json` scripts, Vite dev/build | Initial plugin written |
+| **OCaml** | [`plugins/cobalt-ocaml/`](plugins/cobalt-ocaml) | Lexer, parser, PSI, highlighting, braces, commenter | `ocamllsp` | `dune` (`build`, `test`, `exec`) | Initial plugin written |
+| **C / C++** | [`plugins/cobalt-cpp/`](plugins/cobalt-cpp) | Lexer, parser, PSI, highlighting, braces, commenter | `clangd` | CMake / Make / Ninja | Initial plugin written |
 | **Android** *(optional)* | External `android/` repo | Via `./getPlugins.sh` | Built-in | Gradle / Android SDK | Not cloned yet |
 
 ---
@@ -79,18 +80,24 @@ In IntelliJ, **plugins are the native way** — Java, Kotlin, Git, Maven, Gradle
 - [x] Register module, add `BUILD.bazel`, and wire into `CobaltProperties.kt`
 
 ### Phase 4 — React, TypeScript, JavaScript, Node.js/npm & Vite (`plugins/cobalt-web/`)
-- [ ] Native lexer, parser, PSI tree for modern JS/TS/JSX/TSX (`.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, `.cts`, `.jsx`, `.tsx`)
-- [ ] `typescript-language-server --stdio` LSP integration
-- [ ] JSX/TSX tag matching, component structure view, folding, commenter
+- [x] Native lexer, parser, PSI tree for modern JS/TS/JSX/TSX (`.js`, `.mjs`, `.cjs`, `.ts`, `.mts`, `.cts`, `.jsx`, `.tsx`)
+- [x] `typescript-language-server --stdio` LSP integration (`cobalt.web.tsserver.path` override)
+- [ ] JSX/TSX tag matching, component structure view, folding
 - [ ] Node.js & npm/pnpm/bun toolchain detection + `package.json` script runner
 - [ ] Vite dev / build / preview run configurations
-- [ ] Register module, add `BUILD.bazel`, wire into `CobaltProperties.kt`, add tests
+- [x] Register module, add `BUILD.bazel`, and wire into `CobaltProperties.kt`
 
 ### Phase 5 — OCaml (`plugins/cobalt-ocaml/`)
-- [ ] Native lexer, parser, PSI tree (`.ml`, `.mli`), highlighting, color settings, brace matcher, commenter
-- [ ] `ocamllsp` LSP integration
-- [ ] Structure view, folding, and `dune` build/test/exec run configurations
-- [ ] Register module, add `BUILD.bazel`, wire into `CobaltProperties.kt`, add tests
+- [x] Native lexer, parser, PSI tree (`.ml`, `.mli`), highlighting, color settings, brace matcher, commenter
+- [x] `ocamllsp` LSP integration (`cobalt.ocaml.lsp.path` override)
+- [ ] Structure view, folding, and `dune` build/exec run configurations
+- [x] Register module, add `BUILD.bazel`, and wire into `CobaltProperties.kt`
+
+### Phase 5b — C / C++ (`plugins/cobalt-cpp/`)
+- [x] Native lexer (preprocessor, raw strings `R"(...)"`, C++23 keywords/types), parser, PSI tree, highlighting, color settings, brace matcher, commenter
+- [x] `clangd` LSP integration (`cobalt.cpp.clangd.path` override)
+- [ ] Structure view, folding, and CMake/Make build/run configurations
+- [x] Register module, add `BUILD.bazel`, and wire into `CobaltProperties.kt`
 
 ### Phase 6 — Packaging & Releases
 - [ ] Add a Bazel run/dist target for Cobalt dev launch
@@ -280,6 +287,7 @@ Cobalt's language plugins look for these binaries on `PATH` (each can be overrid
 | Erlang | `elp` / `erlang_ls` | Install Meta ELP or `erlang_ls` | *(Phase 3)* |
 | React / TS / JS | `typescript-language-server` | `npm i -g typescript-language-server typescript` | *(Phase 4)* |
 | OCaml | `ocamllsp` | `opam install ocaml-lsp-server` | *(Phase 5)* |
+| C / C++ | `clangd` | Install `clangd` (LLVM) | `-Dcobalt.cpp.clangd.path=...` |
 
 ---
 

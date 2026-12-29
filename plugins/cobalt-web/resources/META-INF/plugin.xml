@@ -1,0 +1,48 @@
+<idea-plugin>
+  <id>dev.cobalt.web</id>
+  <name>Cobalt Web</name>
+  <category>Languages</category>
+  <description><![CDATA[
+    Native JavaScript, TypeScript, React (JSX/TSX), and Node.js language support for Cobalt:
+    lexer, parser, PSI tree, syntax highlighting, brace matching, commenting, and
+    typescript-language-server LSP integration.
+  ]]></description>
+  <vendor>Cobalt</vendor>
+
+  <dependencies>
+    <module name="intellij.platform.core"/>
+    <module name="intellij.platform.core.impl"/>
+    <module name="intellij.platform.core.ui"/>
+    <module name="intellij.platform.analysis"/>
+    <module name="intellij.platform.editor.ui"/>
+    <module name="intellij.platform.frontend"/>
+    <module name="intellij.platform.ide.core"/>
+    <module name="intellij.platform.lang"/>
+    <module name="intellij.platform.lang.impl"/>
+    <module name="intellij.platform.lsp"/>
+    <module name="intellij.platform.lsp.impl"/>
+    <module name="intellij.platform.util.ui"/>
+  </dependencies>
+
+  <extensions defaultExtensionNs="com.intellij">
+    <fileType name="CobaltWeb"
+              language="CobaltWeb"
+              extensions="js;mjs;cjs;ts;mts;cts;jsx;tsx"
+              fieldName="INSTANCE"
+              implementationClass="dev.cobalt.web.WebFileType"/>
+    <lang.parserDefinition language="CobaltWeb"
+                           implementationClass="dev.cobalt.web.parser.WebParserDefinition"/>
+    <lang.syntaxHighlighterFactory language="CobaltWeb"
+                                   implementationClass="dev.cobalt.web.highlighting.WebSyntaxHighlighterFactory"/>
+    <colorSettingsPage implementation="dev.cobalt.web.highlighting.WebColorSettingsPage"/>
+    <lang.braceMatcher language="CobaltWeb"
+                       implementationClass="dev.cobalt.web.editor.WebBraceMatcher"/>
+    <lang.commenter language="CobaltWeb"
+                    implementationClass="dev.cobalt.web.editor.WebCommenter"/>
+    <notificationGroup id="Cobalt Web LSP" displayType="BALLOON"/>
+    <platform.lsp.integrationProvider implementation="dev.cobalt.web.lsp.WebLspIntegrationProvider"/>
+  </extensions>
+
+  <resource-bundle>messages.CobaltWebBundle</resource-bundle>
+  <content namespace="jetbrains"/>
+</idea-plugin>

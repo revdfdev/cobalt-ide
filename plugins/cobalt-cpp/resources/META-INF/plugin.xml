@@ -1,0 +1,47 @@
+<idea-plugin>
+  <id>dev.cobalt.cpp</id>
+  <name>Cobalt C/C++</name>
+  <category>Languages</category>
+  <description><![CDATA[
+    Native C and C++ language support for Cobalt: lexer, parser, PSI tree, syntax highlighting,
+    brace matching, commenting, and clangd LSP integration.
+  ]]></description>
+  <vendor>Cobalt</vendor>
+
+  <dependencies>
+    <module name="intellij.platform.core"/>
+    <module name="intellij.platform.core.impl"/>
+    <module name="intellij.platform.core.ui"/>
+    <module name="intellij.platform.analysis"/>
+    <module name="intellij.platform.editor.ui"/>
+    <module name="intellij.platform.frontend"/>
+    <module name="intellij.platform.ide.core"/>
+    <module name="intellij.platform.lang"/>
+    <module name="intellij.platform.lang.impl"/>
+    <module name="intellij.platform.lsp"/>
+    <module name="intellij.platform.lsp.impl"/>
+    <module name="intellij.platform.util.ui"/>
+  </dependencies>
+
+  <extensions defaultExtensionNs="com.intellij">
+    <fileType name="CobaltCpp"
+              language="CobaltCpp"
+              extensions="c;h;cc;cpp;cxx;c++;hh;hpp;hxx;h++;ipp;tpp"
+              fieldName="INSTANCE"
+              implementationClass="dev.cobalt.cpp.CppFileType"/>
+    <lang.parserDefinition language="CobaltCpp"
+                           implementationClass="dev.cobalt.cpp.parser.CppParserDefinition"/>
+    <lang.syntaxHighlighterFactory language="CobaltCpp"
+                                   implementationClass="dev.cobalt.cpp.highlighting.CppSyntaxHighlighterFactory"/>
+    <colorSettingsPage implementation="dev.cobalt.cpp.highlighting.CppColorSettingsPage"/>
+    <lang.braceMatcher language="CobaltCpp"
+                       implementationClass="dev.cobalt.cpp.editor.CppBraceMatcher"/>
+    <lang.commenter language="CobaltCpp"
+                    implementationClass="dev.cobalt.cpp.editor.CppCommenter"/>
+    <notificationGroup id="Cobalt C/C++ LSP" displayType="BALLOON"/>
+    <platform.lsp.integrationProvider implementation="dev.cobalt.cpp.lsp.CppLspIntegrationProvider"/>
+  </extensions>
+
+  <resource-bundle>messages.CobaltCppBundle</resource-bundle>
+  <content namespace="jetbrains"/>
+</idea-plugin>

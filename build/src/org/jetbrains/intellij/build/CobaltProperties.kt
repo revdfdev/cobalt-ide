@@ -36,7 +36,14 @@ open class CobaltProperties(private val communityHomeDir: Path) : IdeaCommunityP
     )
 
     productLayout.bundledPluginModules = productLayout.bundledPluginModules.addAll(
-      listOf("intellij.cobalt.go", "intellij.cobalt.rust", "intellij.cobalt.erlang"),
+      listOf(
+        "intellij.cobalt.go",
+        "intellij.cobalt.rust",
+        "intellij.cobalt.erlang",
+        "intellij.cobalt.web",
+        "intellij.cobalt.ocaml",
+        "intellij.cobalt.cpp",
+      ),
     )
 
     baseDownloadUrl = ""

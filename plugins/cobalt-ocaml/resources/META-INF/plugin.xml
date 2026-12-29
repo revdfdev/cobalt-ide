@@ -1,0 +1,47 @@
+<idea-plugin>
+  <id>dev.cobalt.ocaml</id>
+  <name>Cobalt OCaml</name>
+  <category>Languages</category>
+  <description><![CDATA[
+    Native OCaml language support for Cobalt: lexer, parser, PSI tree, syntax highlighting,
+    brace matching, commenting, and ocamllsp LSP integration.
+  ]]></description>
+  <vendor>Cobalt</vendor>
+
+  <dependencies>
+    <module name="intellij.platform.core"/>
+    <module name="intellij.platform.core.impl"/>
+    <module name="intellij.platform.core.ui"/>
+    <module name="intellij.platform.analysis"/>
+    <module name="intellij.platform.editor.ui"/>
+    <module name="intellij.platform.frontend"/>
+    <module name="intellij.platform.ide.core"/>
+    <module name="intellij.platform.lang"/>
+    <module name="intellij.platform.lang.impl"/>
+    <module name="intellij.platform.lsp"/>
+    <module name="intellij.platform.lsp.impl"/>
+    <module name="intellij.platform.util.ui"/>
+  </dependencies>
+
+  <extensions defaultExtensionNs="com.intellij">
+    <fileType name="OCaml"
+              language="OCaml"
+              extensions="ml;mli"
+              fieldName="INSTANCE"
+              implementationClass="dev.cobalt.ocaml.OCamlFileType"/>
+    <lang.parserDefinition language="OCaml"
+                           implementationClass="dev.cobalt.ocaml.parser.OCamlParserDefinition"/>
+    <lang.syntaxHighlighterFactory language="OCaml"
+                                   implementationClass="dev.cobalt.ocaml.highlighting.OCamlSyntaxHighlighterFactory"/>
+    <colorSettingsPage implementation="dev.cobalt.ocaml.highlighting.OCamlColorSettingsPage"/>
+    <lang.braceMatcher language="OCaml"
+                       implementationClass="dev.cobalt.ocaml.editor.OCamlBraceMatcher"/>
+    <lang.commenter language="OCaml"
+                    implementationClass="dev.cobalt.ocaml.editor.OCamlCommenter"/>
+    <notificationGroup id="Cobalt OCaml LSP" displayType="BALLOON"/>
+    <platform.lsp.integrationProvider implementation="dev.cobalt.ocaml.lsp.OCamlLspIntegrationProvider"/>
+  </extensions>
+
+  <resource-bundle>messages.CobaltOCamlBundle</resource-bundle>
+  <content namespace="jetbrains"/>
+</idea-plugin>
