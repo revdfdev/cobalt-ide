@@ -1,0 +1,85 @@
+{
+  "name": "Cobalt Obsidian",
+  "dark": true,
+  "author": "Cobalt",
+  "parentTheme": "ExperimentalDark",
+  "editorScheme": "/themes/cobalt-obsidian.xml",
+  "colors": {
+    "bgChrome": "#0D121D",
+    "bgSurface": "#111622",
+    "bgElevated": "#182133",
+    "bgHover": "#1F2B42",
+    "borderSubtle": "#202A3E",
+    "fgPrimary": "#DCE4F2",
+    "fgSecondary": "#8FA0BE",
+    "cobaltAccent": "#4C8DFF",
+    "cobaltAccentHover": "#6BA2FF",
+    "cobaltAccentMuted": "#1D325B"
+  },
+  "ui": {
+    "*": {
+      "background": "bgChrome",
+      "selectionBackground": "cobaltAccentMuted",
+      "selectionForeground": "#FFFFFF",
+      "focusColor": "cobaltAccent",
+      "focusedBorderColor": "cobaltAccent"
+    },
+    "MainToolbar": {
+      "background": "bgChrome",
+      "borderColor": "borderSubtle"
+    },
+    "ToolWindow": {
+      "background": "bgSurface",
+      "Header": {
+        "background": "bgChrome",
+        "inactiveBackground": "bgChrome",
+        "borderColor": "borderSubtle"
+      },
+      "Button": {
+        "selectedBackground": "cobaltAccentMuted",
+        "selectedForeground": "#FFFFFF",
+        "hoverBackground": "bgHover"
+      }
+    },
+    "EditorTabs": {
+      "background": "bgChrome",
+      "underlinedTabBackground": "bgSurface",
+      "underlinedTabForeground": "#FFFFFF",
+      "underlineColor": "cobaltAccent",
+      "hoverBackground": "bgHover",
+      "borderColor": "borderSubtle"
+    },
+    "StatusBar": {
+      "background": "bgChrome",
+      "borderColor": "borderSubtle"
+    },
+    "Tree": {
+      "background": "bgSurface",
+      "selectionBackground": "cobaltAccentMuted",
+      "selectionInactiveBackground": "bgElevated",
+      "foreground": "fgPrimary"
+    },
+    "List": {
+      "background": "bgSurface",
+      "selectionBackground": "cobaltAccentMuted",
+      "selectionInactiveBackground": "bgElevated",
+      "foreground": "fgPrimary"
+    },
+    "Popup": {
+      "background": "bgElevated",
+      "borderColor": "borderSubtle",
+      "Header.activeBackground": "bgChrome",
+      "Header.inactiveBackground": "bgChrome"
+    },
+    "Button": {
+      "default": {
+        "startBackground": "cobaltAccent",
+        "endBackground": "cobaltAccent",
+        "focusedBorderColor": "cobaltAccentHover",
+        "startBorderColor": "cobaltAccent",
+        "endBorderColor": "cobaltAccent",
+        "foreground": "#FFFFFF"
+      }
+    }
+  }
+}
