@@ -16,7 +16,7 @@ Stays the same: upstream `platform/`, `community-resources/`, `IdeaCommunityProp
 | R1 | CI baseline build | `Cobalt.yml` builds and uploads Linux `.tar.gz`, Windows `.exe`, and macOS `.sit`/`.dmg` from `CobaltInstallersBuildTarget` with no unit tests run | — | — | N/A (not requested) | — |
 | R2 | Branding & license cleanup | `uninstallFeedbackUrl` in `CobaltProperties.kt` no longer points to `jetbrains.com`, and `cobalt-customization/` keeps `NOTICE.txt` attribution | — | — | N/A (not requested) | — |
 | R3 | Keep core + `intellij.webp` | Cobalt bundles `java`, `kotlin`, `maven`, `gradle`, `junit`, `terminal`, `json`, `yaml`, `toml`, `sh`, `markdown`, `html.tools`, `editorconfig`, `properties`, `textmate`, `mcpserver`, and `intellij.webp` | — | — | N/A (not requested) | — |
-| R4 | Remove unused bloat + built-in AI | `CobaltProperties.kt` removes `featuresTrainer`, `performanceTesting`, `copyright`, `keymap.eclipse`, `keymap.visualStudio`, `keymap.netbeans`, `grazie`, `mermaid`, `eclipse`, `testng`, `java.i18n`, `java.byteCodeViewer`, `java.coverage`, `java.decompiler`, `javaFX.community`, `groovy.scripting`, `groovy.live.templates`, suppresses `com.intellij.ml.llm` without blocking Claude Code or Antigravity Marketplace plugins, and builds cleanly in CI | — | — | N/A (not requested) | — |
+| R4 | Remove unused bloat (keep AI agent host) | `CobaltProperties.kt` removes `featuresTrainer`, `performanceTesting`, `copyright`, `keymap.eclipse`, `keymap.visualStudio`, `keymap.netbeans`, `grazie`, `mermaid`, `eclipse`, `testng`, `java.i18n`, `java.byteCodeViewer`, `java.coverage`, `java.decompiler`, `javaFX.community`, `groovy.scripting`, `groovy.live.templates`, keeps `com.intellij.ml.llm` enabled with `-Dllm.show.ai.promotion.window.on.start=false`, and builds cleanly in CI | — | — | N/A (not requested) | — |
 | R5 | Language plugins compile | `plugins/cobalt-{go,rust,erlang,web,ocaml,cpp}` all compile and bundle cleanly inside `Cobalt.yml` with `ExecutionException`, case-insensitive extensions, and per-project missing-binary notification deduplication | — | — | N/A (not requested) | — |
 | R6 | Replace built-in VCS | `plugins/cobalt-vcs/` provides the docked VCS replacement and `CobaltProperties.kt` removes `intellij.vcs.git`, `intellij.vcs.git.commit.modal`, `intellij.vcs.github.plugin`, and `intellij.vcs.gitlab` without breaking startup | — | — | N/A (not requested) | — |
 | R7 | Database tool — SQL | `plugins/cobalt-db/` connects to SQLite, PostgreSQL, and MySQL with schema tree, SQL console, results grid, and `PasswordSafe` credentials | — | — | N/A (not requested) | — |
@@ -24,11 +24,11 @@ Stays the same: upstream `platform/`, `community-resources/`, `IdeaCommunityProp
 | R9 | Database tool — Redis / DragonflyDB | `plugins/cobalt-db/` browses Redis and DragonflyDB keys with `SCAN` (never `KEYS *`), views/edits strings/hashes/lists/sets/sorted sets with TTL, and runs commands with optional TLS and `PasswordSafe` credentials | — | — | N/A (not requested) | — |
 | R10 | Cobalt two-tone themes | Cobalt ships **Cobalt Two-Tone** (dark gunmetal-slate chrome + light off-white editor, Brackets/Sublime style) and **Cobalt Obsidian** (dark midnight-cobalt chrome + slate editor) | — | — | N/A (not requested) | — |
 | R11 | Multi-folder workspaces | `plugins/cobalt-workspace/` provides 1-click `File → Add Folder to Workspace…`, right-click `Remove Folder from Workspace` (unmounts only, never deletes files), `.cobalt-workspace` save/reopen, and remembers the last-used folder without forcing `~/CobaltProjects` | — | — | N/A (not requested) | — |
-| R12 | External AI compatibility | Disabling JetBrains AI (`com.intellij.ml.llm`) leaves Marketplace install enabled for Claude Code and Antigravity plugins and CLI usage in Terminal | — | — | N/A (not requested) | — |
+| R12 | External AI compatibility | `com.intellij.ml.llm` remains enabled (promo popup suppressed via `-Dllm.show.ai.promotion.window.on.start=false`) so Antigravity and Claude Code agents can install and run via JetBrains AI → Settings → Agents (ACP) and Terminal | — | — | N/A (not requested) | — |
 
 ## Slices
 1. Wait for CI run `52507003157` baseline result → R1, R3, R5 (Go/Rust/Erlang)
-2. Strip unused bloat (keeping `intellij.webp`), set `buildAllCompatiblePlugins = false`, suppress JetBrains AI, override `uninstallFeedbackUrl`, and verify all 6 language plugins in CI → R2, R3, R4, R5, R12
+2. Strip unused bloat (keeping `intellij.webp`), set `eap="false"`, keep `com.intellij.ml.llm` (promo popup off), override `uninstallFeedbackUrl`, and verify all 6 language plugins in CI → R2, R3, R4, R5, R12
 3. Ship Cobalt Two-Tone & Cobalt Obsidian themes → R10
 4. Build `plugins/cobalt-workspace/` (multi-folder `.cobalt-workspace`) → R11
 5. Build `plugins/cobalt-vcs/` and remove built-in Git/GitHub/GitLab plugins → R6
@@ -48,7 +48,7 @@ Wait for GitHub Actions run `52512693619` to finish, then start slice 2 (bloat r
 - Keep upstream `intellij_idea` and `pycharm` stages in `Dockerfile` — avoids merge conflicts with upstream.
 - Replace built-in VCS with `plugins/cobalt-vcs/` embedding `gitui` (Rust Git TUI) via `pty4j` — instant even on huge repos like `intellij-community` and zero IntelliJ Git lag; rejected `lazygit` and building a separate custom Git GUI from scratch.
 - Add `cobalt-db` (SQL, MongoDB, Redis/DragonflyDB), two-tone Brackets/Sublime-style themes, and VS Code-style `cobalt-workspace` as bundled plugins inside Cobalt — rejected relying only on external standalone apps or IntelliJ's `Project Structure → Modules` dialog.
-- Suppress built-in JetBrains AI (`com.intellij.ml.llm`) while keeping Marketplace plugins (Claude Code, Antigravity) usable.
+- Keep JetBrains AI (`com.intellij.ml.llm`) enabled with `-Dllm.show.ai.promotion.window.on.start=false` — Antigravity's official JetBrains integration installs through JetBrains AI → Settings → Agents (ACP), and Claude Code can use the same agent host; rejected suppressing `com.intellij.ml.llm`.
 
 ## Risks
 - Removing a bundled plugin that a kept plugin depends on can fail plugin verification or startup → handled in slice 2 by CI verification of `Cobalt.yml`.
