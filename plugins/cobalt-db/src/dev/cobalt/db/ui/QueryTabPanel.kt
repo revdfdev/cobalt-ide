@@ -350,7 +350,7 @@ internal class QueryTabPanel(
       "json",
       "csv",
     )
-    val wrapper = FileChooserFactory.getInstance().createSaveFileDialog(descriptor, project).save(null, "results.json") ?: return
+    val wrapper = FileChooserFactory.getInstance().createSaveFileDialog(descriptor, project).save("results.json") ?: return
     val path = wrapper.file.toPath()
     val content = if (path.fileName.toString().endsWith(".csv", ignoreCase = true)) {
       ResultExporter.toCsv(result)
