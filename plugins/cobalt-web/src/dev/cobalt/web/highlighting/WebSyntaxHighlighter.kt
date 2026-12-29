@@ -40,7 +40,7 @@ class WebSyntaxHighlighter : SyntaxHighlighterBase() {
     WebTokenTypes.BUILTIN_TYPE -> pack(WebHighlighterColors.BUILTIN_TYPE)
     WebTokenTypes.IDENTIFIER -> pack(WebHighlighterColors.IDENTIFIER)
     WebTokenTypes.NUMBER -> pack(WebHighlighterColors.NUMBER)
-    WebTokenTypes.STRING, WebTokenTypes.TEMPLATE_STRING -> pack(WebHighlighterColors.STRING)
+    WebTokenTypes.STRING, WebTokenTypes.TEMPLATE_STRING, WebTokenTypes.REGEX -> pack(WebHighlighterColors.STRING)
     WebTokenTypes.LINE_COMMENT -> pack(WebHighlighterColors.LINE_COMMENT)
     WebTokenTypes.DOC_COMMENT -> pack(WebHighlighterColors.DOC_COMMENT)
     WebTokenTypes.BLOCK_COMMENT -> pack(WebHighlighterColors.BLOCK_COMMENT)

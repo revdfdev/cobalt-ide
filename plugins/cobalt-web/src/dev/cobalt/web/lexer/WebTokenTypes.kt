@@ -19,6 +19,7 @@ object WebTokenTypes {
   val NUMBER: IElementType = WebTokenType("NUMBER")
   val STRING: IElementType = WebTokenType("STRING")
   val TEMPLATE_STRING: IElementType = WebTokenType("TEMPLATE_STRING")
+  val REGEX: IElementType = WebTokenType("REGEX")
   val KEYWORD: IElementType = WebTokenType("KEYWORD")
   val BUILTIN_TYPE: IElementType = WebTokenType("BUILTIN_TYPE")
 

@@ -4,22 +4,40 @@ import com.intellij.lexer.LexerBase
 import com.intellij.psi.TokenType
 import com.intellij.psi.tree.IElementType
 
+/** A `/` starts a regular expression. */
+private const val EXPECT_OPERAND = 0
+
+/** A `/` is a division. */
+private const val EXPECT_OPERATOR = 1
+
+/** The next word is a property name, also when it is a keyword. */
+private const val EXPECT_PROPERTY = 2
+
+private val KEYWORDS_BEFORE_OPERAND = setOf(
+  "await", "case", "default", "delete", "do", "else", "extends", "in", "instanceof", "new", "of", "return", "throw", "typeof", "void", "yield",
+)
+
+private const val CHARS_BEFORE_OPERAND = "(,=:[!&|?{};+-*%~^>"
+
 class WebLexer : LexerBase() {
   private var buffer: CharSequence = ""
   private var bufferEnd: Int = 0
   private var tokenStart: Int = 0
   private var tokenEnd: Int = 0
   private var tokenType: IElementType? = null
+  private var tokenState: Int = EXPECT_OPERAND
+  private var nextState: Int = EXPECT_OPERAND
 
   override fun start(buffer: CharSequence, startOffset: Int, endOffset: Int, initialState: Int) {
     this.buffer = buffer
     this.bufferEnd = endOffset
     this.tokenStart = startOffset
     this.tokenEnd = startOffset
+    this.nextState = initialState
     advance()
   }
 
-  override fun getState(): Int = 0
+  override fun getState(): Int = tokenState
   override fun getTokenType(): IElementType? = tokenType
   override fun getTokenStart(): Int = tokenStart
   override fun getTokenEnd(): Int = tokenEnd
@@ -28,6 +46,7 @@ class WebLexer : LexerBase() {
 
   override fun advance() {
     tokenStart = tokenEnd
+    tokenState = nextState
     if (tokenStart >= bufferEnd) {
       tokenType = null
       return
@@ -38,6 +57,7 @@ class WebLexer : LexerBase() {
       c.isWhitespace() -> lexWhitespace()
       c == '/' && peek(1) == '/' -> lexLineComment()
       c == '/' && peek(1) == '*' -> lexBlockComment()
+      c == '/' && tokenState == EXPECT_OPERAND && lexRegex() -> Unit
       c == '"' -> lexQuoted('"', WebTokenTypes.STRING)
       c == '\'' -> lexQuoted('\'', WebTokenTypes.STRING)
       c == '`' -> lexTemplateString()
@@ -45,6 +65,25 @@ class WebLexer : LexerBase() {
       isIdentStart(c) -> lexIdentifier()
       else -> lexPunctuationOrOperator(c)
     }
+    nextState = stateAfterToken(c)
+  }
+
+  private fun stateAfterToken(firstChar: Char): Int = when (tokenType) {
+    TokenType.WHITE_SPACE, in WebTokenTypes.COMMENTS -> tokenState
+    WebTokenTypes.DOT -> EXPECT_PROPERTY
+    WebTokenTypes.OPERATOR -> when {
+      firstChar == '?' && peek(1) == '.' -> EXPECT_PROPERTY
+      // The end of `i++` is an operand. A `/` after `<` closes a JSX tag.
+      firstChar == '<' || tokenEnd - tokenStart == 2 && (firstChar == '+' || firstChar == '-') -> EXPECT_OPERATOR
+      else -> EXPECT_OPERAND
+    }
+    WebTokenTypes.COMMA, WebTokenTypes.SEMICOLON, WebTokenTypes.COLON,
+    WebTokenTypes.LPAREN, WebTokenTypes.LBRACKET, WebTokenTypes.LBRACE -> EXPECT_OPERAND
+    in WebTokenTypes.KEYWORDS -> {
+      val isKeyword = tokenState != EXPECT_PROPERTY && buffer.subSequence(tokenStart, tokenEnd).toString() in KEYWORDS_BEFORE_OPERAND
+      if (isKeyword) EXPECT_OPERAND else EXPECT_OPERATOR
+    }
+    else -> EXPECT_OPERATOR
   }
 
   private fun peek(offset: Int): Char? {
@@ -78,6 +117,34 @@ class WebLexer : LexerBase() {
     }
     tokenEnd = i
     tokenType = if (isDoc) WebTokenTypes.DOC_COMMENT else WebTokenTypes.BLOCK_COMMENT
+  }
+
+  private fun lexRegex(): Boolean {
+    val end = findRegexEnd(tokenStart)
+    if (end < 0) return false
+    tokenEnd = end
+    tokenType = WebTokenTypes.REGEX
+    return true
+  }
+
+  /** Returns the offset after the flags, or -1 when the `/` at [start] does not start a complete regular expression. */
+  private fun findRegexEnd(start: Int): Int {
+    var i = start + 1
+    var isInClass = false
+    while (i < bufferEnd && buffer[i] != '\n') {
+      when (buffer[i]) {
+        '\\' -> if (i + 1 < bufferEnd && buffer[i + 1] != '\n') i++
+        '[' -> isInClass = true
+        ']' -> isInClass = false
+        '/' -> if (!isInClass) {
+          i++
+          while (i < bufferEnd && isIdentPart(buffer[i])) i++
+          return i
+        }
+      }
+      i++
+    }
+    return -1
   }
 
   private fun lexQuoted(quote: Char, type: IElementType) {
@@ -159,6 +226,12 @@ class WebLexer : LexerBase() {
             i++
           }
         }
+        '/' -> {
+          var previous = i - 1
+          while (previous > start && buffer[previous].isWhitespace()) previous--
+          val end = if (buffer[previous] in CHARS_BEFORE_OPERAND) findRegexEnd(i) else -1
+          i = if (end < 0) i + 1 else end
+        }
         else -> i++
       }
     }
@@ -227,7 +300,8 @@ class WebLexer : LexerBase() {
       }
       '?' -> if (n1 == '?' || n1 == '.') multi(2, WebTokenTypes.OPERATOR) else single(WebTokenTypes.OPERATOR)
       '&', '|' -> if (n1 == c) multi(2, WebTokenTypes.OPERATOR) else single(WebTokenTypes.OPERATOR)
-      '+', '-', '*', '/', '%', '<', '>', '^', '~' -> single(WebTokenTypes.OPERATOR)
+      '+', '-' -> if (n1 == c) multi(2, WebTokenTypes.OPERATOR) else single(WebTokenTypes.OPERATOR)
+      '*', '/', '%', '<', '>', '^', '~' -> single(WebTokenTypes.OPERATOR)
       '@' -> single(WebTokenTypes.OPERATOR)
       else -> single(TokenType.BAD_CHARACTER)
     }
