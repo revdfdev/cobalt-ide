@@ -1,37 +1,69 @@
 <p align="center">
-  <img src="cobalt-customization/resources/cobalt_logo.png" alt="Cobalt IDE Splash" width="640" />
+  <img src="cobalt-customization/resources/cobalt.svg" alt="Cobalt IDE Icon" width="72" />
 </p>
 
 <h1 align="center">Cobalt IDE</h1>
 
 <p align="center">
-  <strong>One open, lean polyglot IDE built on IntelliJ IDEA Community (Apache 2.0)</strong><br />
-  No Ultimate upsells. No proprietary AI lock-in. Open LSP, Open VSX, 9-engine DB workbench, <code>gitui</code>, and a 4-field runner in one desktop app.
+  <strong>The Polyglot IDE for Platform Engineers.</strong><br />
+  Built on IntelliJ IDEA Community (Apache 2.0). Open LSP. Open VSX. 9-engine DB workbench. <code>gitui</code>. Zero upsells.
 </p>
 
 <p align="center">
-  <a href="https://github.com/revdfdev/cobalt-ide/actions/workflows/Cobalt.yml">Build Status</a> ·
-  <a href="https://github.com/revdfdev/cobalt-ide/releases">Releases</a> ·
-  <a href=".agents/trackers/cobalt-ide.md">Tracker</a>
+  <a href="https://github.com/revdfdev/cobalt-ide/actions/workflows/Cobalt.yml"><img src="https://img.shields.io/github/actions/workflow/status/revdfdev/cobalt-ide/Cobalt.yml?branch=master&label=build&color=22c55e" alt="Build Status" /></a>
+  <img src="https://img.shields.io/badge/version-v0.1.0-3b82f6" alt="Version v0.1.0" />
+  <img src="https://img.shields.io/badge/license-Apache%202.0-22c55e" alt="License Apache 2.0" />
+  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-f97316" alt="Platforms" />
+  <img src="https://img.shields.io/badge/LSP-semantic%20tokens-2563eb" alt="LSP Semantic Tokens" />
+  <img src="https://img.shields.io/badge/extensions-Open%20VSX-f59e0b" alt="Open VSX" />
+  <img src="https://img.shields.io/badge/databases-9%20engines-10b981" alt="9 Database Engines" />
+</p>
+
+<p align="center">
+  <img src="cobalt-customization/resources/cobalt_logo.png" alt="Cobalt IDE Splash Screen" width="760" />
+</p>
+
+<p align="center">
+  <a href="#why-cobalt">Why Cobalt</a> ·
+  <a href="#everything-in-one-window">Features</a> ·
+  <a href="#supported-stacks">Stacks</a> ·
+  <a href="#cobalt-db--9-engines-zero-drivers">Databases</a> ·
+  <a href="#ai--open-vsx-host">AI & Open VSX</a> ·
+  <a href="#cobalt-vs-the-usual-pile">Compare</a> ·
+  <a href="#roadmap">Roadmap</a>
 </p>
 
 ---
 
 ## Why Cobalt
 
-Cobalt keeps IntelliJ IDEA Community's editor, indexing, JVM tooling, and `intellij.webp`, strips unused bundled bloat and JetBrains Ultimate promo pages, and adds focused open-source plugins in isolated directories so upstream merges stay clean:
+Platform engineers do not live in one language, one repo, or one database. In a normal day you jump between **Go services, Rust engines, TypeScript/React/Next.js frontends, NestJS/Express APIs, C/C++ tooling, Erlang/OCaml systems, Postgres, MongoDB, Redis/DragonflyDB, ClickHouse, ScyllaDB, Typesense, and Elasticsearch** — plus multiple Git repos at once.
 
-- **One IDE across stacks:** Java, Kotlin, Go, Rust, Erlang, OCaml, C/C++, and full Web/Node (**HTML, CSS/SCSS/SASS/LESS, ES6+, TypeScript, React, Node.js, Express, Vite, Next.js, NestJS, Vue, Svelte**).
-- **LSP semantic tokens enabled everywhere:** every Cobalt language plugin sends explicit `languageId` values and requests `textDocument/semanticTokens/full` from its language server.
-- **No paid AI lock-in:** right-sidebar **`Cobalt AI`** panel for **Claude Code** (`claude`), **Antigravity** (`agy`), and **Codex** (`codex`) with real interactive terminal TUIs, plus **`OSS AI Host`** powered by **Open VSX** (`open-vsx.org`) and local `.vsix` packages.
-- **Built-in developer tools:** multi-folder `.cobalt-workspace` projects, **`gitui`** replacing bundled Git/GitHub/GitLab, a pure-Kotlin **9-engine database workbench** (`cobalt-db`), and a **4-field Run panel** (`cobalt-run`).
-- **Two custom themes:** **Cobalt Two-Tone** (dark gunmetal-slate chrome + light off-white editor, Brackets/Sublime style) and **Cobalt Obsidian** (midnight-cobalt dark variant), with faceted cobalt prism icons across Linux, Windows, and macOS.
+**Cobalt** puts all of it in **one fast, Apache 2.0 desktop IDE** with:
+- **Zero "Try Ultimate" nag banners** and zero paid AI popups.
+- **No external marketplace lock-in** — uses the open **Open VSX Registry** (`open-vsx.org`).
+- **Zero extra database driver downloads** — 9 engines built right in with pure-Kotlin clients.
+- **Clean upstream isolation** — lives alongside IntelliJ IDEA Community (same pattern as Android Studio) so upstream updates stay straightforward.
 
 ---
 
-## Included Plugins
+## Everything in One Window
 
-### Languages (Native plugin + LSP)
+| Capability | Status | What you get |
+|---|---|---|
+| **Polyglot Languages + LSP** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Native lexer/parser/highlighting + LSP **semantic tokens** for Go, Rust, Erlang, OCaml, C/C++, and full Web/Node, plus upstream Java/Kotlin. |
+| **Cobalt AI Sidebar** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Right-sidebar tabs for **Claude Code** (`claude`), **Antigravity** (`agy`), and **Codex** (`codex`) with real interactive terminal TUIs and quick prompt runner. |
+| **OSS AI Host (Open VSX)** | ![Beta](https://img.shields.io/badge/status-beta-f97316) | Search and install Open VSX / local `.vsix` extensions. Runs on **Bun** (Node fallback) over JSON-RPC with JCEF webviews and a tokenized `127.0.0.1` asset server. |
+| **Cobalt DB (9 Engines)** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Multi-tab query workbench, syntax highlighting, history, bookmarks, pagination, Grid/JSON view, CSV/JSON export, URI paste, and OS keychain passwords. |
+| **Cobalt Workspace** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | VS Code-style multi-folder `.cobalt-workspace` projects. Add/remove folders from anywhere without deleting files or polluting attached repos. |
+| **Cobalt Git (`gitui`)** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Replaces bundled Git/GitHub/GitLab plugins with `gitui` inside the embedded terminal for every workspace repo. |
+| **Cobalt Run (4-field UI)** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Auto-detects `go.mod`, `Cargo.toml`, `rebar.config`, `package.json`, `dune-project`, `CMakeLists.txt`, and `Makefile`. Action picker, live preview, directory, collapsed Args/Env. |
+| **Cobalt Themes & Icons** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | **Cobalt Two-Tone** (dark slate chrome + light off-white editor) & **Cobalt Obsidian** (midnight-cobalt dark), plus faceted prism icons on Linux, Windows, and macOS. |
+| **DAP Debugger (`cobalt-debug`)** | ![Planned](https://img.shields.io/badge/status-planned-f59e0b) | Single DAP plugin into IntelliJ's XDebugger UI for Go (`dlv dap`), Rust/C/C++ (`lldb-dap`), and Node/JS/TS (`js-debug`), alongside bundled Java/Kotlin debugging. |
+
+---
+
+## Supported Stacks
 
 | Stack | Plugin | Extensions | LSP Backend |
 |---|---|---|---|
@@ -43,23 +75,49 @@ Cobalt keeps IntelliJ IDEA Community's editor, indexing, JVM tooling, and `intel
 | **OCaml** | [`plugins/cobalt-ocaml/`](plugins/cobalt-ocaml) | `.ml`, `.mli` | `ocamllsp` |
 | **C / C++** | [`plugins/cobalt-cpp/`](plugins/cobalt-cpp) | `.c`, `.h`, `.cc`, `.cpp`, `.cxx`, `.hh`, `.hpp`, `.hxx`, `.ipp`, `.tpp` | `clangd` |
 
-`plugins/cobalt-web/` also includes starter templates under **New → Cobalt Web File** (TypeScript, React `.tsx`, Vue `.vue`, Svelte `.svelte`, Next.js `page.tsx`, NestJS `.controller.ts`, CSS) and suppresses JetBrains Ultimate banners on web files.
+> **Full Web & Backend JS/TS:** ES6+, TypeScript, React, Node.js, Express, Vite, Next.js, NestJS, Vue, Svelte, HTML, CSS/SCSS/SASS/LESS — with starter templates under **New → Cobalt Web File**.
 
-### AI & Open Extensions
+---
 
-| Tool window | Plugin | What it does |
+## Cobalt DB — 9 Engines, Zero Drivers
+
+Every engine runs in pure Kotlin (plus bundled SQLite JDBC), stores passwords exclusively in the OS keychain (`PasswordSafe`), enforces socket timeouts and a 500-row cap, and supports **Paste URI → Apply URI** (clearing the URI immediately after parsing).
+
+| Engine | Protocol | Auth & Highlights |
 |---|---|---|
-| **Cobalt AI** (right sidebar) | [`plugins/cobalt-ai/`](plugins/cobalt-ai) | Tabs for **Claude Code** (`claude`), **Antigravity** (`agy`), and **Codex** (`codex`). Launches live interactive terminal TUIs in the active project root or runs quick prompts (`Ctrl+Enter`). |
-| **OSS AI Host** (right sidebar) | [`plugins/cobalt-vscode-host/`](plugins/cobalt-vscode-host) | Searches and installs extensions from the **Open VSX Registry** (`https://open-vsx.org/api`) or local `.vsix` files with Zip Slip protection. Runs extension entrypoints on **Bun** (with **Node** fallback) over stdio JSON-RPC and mounts webviews in JCEF with a tokenized `127.0.0.1` asset server. |
+| **SQLite** | Bundled JDBC | Local file browser, SQL console, table listing |
+| **PostgreSQL** | Wire v3 (TCP/TLS) | `SSLRequest`, cleartext, MD5, `SCRAM-SHA-256` |
+| **MySQL** | Protocol v10 (TCP/TLS) | `CLIENT_SSL` upgrade, `mysql_native_password`, `caching_sha2_password` |
+| **MongoDB** | `OP_MSG` + BSON | `DEFAULT`, `SCRAM-SHA-256`, `SCRAM-SHA-1`, `NONE`, `authSource`, `Decimal128`, `Regex` |
+| **Redis / DragonflyDB** | RESP2 (TCP/TLS) | Password-only (`requirepass`) & ACL auth, **strictly `SCAN`-based** (`KEYS` blocked) |
+| **ClickHouse** | HTTP / HTTPS | `X-ClickHouse-User` / `X-ClickHouse-Key`, auto `FORMAT TSVWithNames` |
+| **ScyllaDB / Cassandra** | CQL Binary v4 (TCP/TLS) | `PLAIN` SASL auth, `system_schema.tables` browser, typed `ROWS` decoding |
+| **Typesense** | REST HTTP / HTTPS | `X-TYPESENSE-API-KEY`, depth-aware collection list, JSON runner |
+| **Elasticsearch** | REST HTTP / HTTPS | Basic Auth & `ApiKey`, `/_cat/indices` browser, JSON runner |
 
-### Core Tools
+**Full Query Workbench:** multiple closeable query tabs (`+ Tab`), theme-aware syntax highlighting (SQL, JSON, CQL, Redis), persisted query history (50/connection), named saved queries with delete, configurable page size (`50 / 100 / 250 / 500`) + Prev/Next pagination, Grid + JSON/Text tabs, and Copy/Export CSV & JSON.
 
-| Tool / Menu | Plugin | What it does |
+---
+
+## AI & Open VSX Host
+
+- **`Cobalt AI` (right sidebar):** native tabs for **Claude Code** (`claude`), **Antigravity** (`agy`), and **Codex** (`codex`). Click **Open Interactive Terminal** for full-color interactive TUIs in the active project root, or use the quick prompt runner (`Ctrl+Enter`).
+- **`OSS AI Host` (right sidebar):** searches and installs extensions directly from **[Open VSX Registry](https://open-vsx.org)** (or local `.vsix` files with Zip Slip protection and a 256 MB cap). Runs entrypoints on **Bun** (with **Node** fallback) over JSON-RPC and mounts webviews in JCEF with a tokenized loopback asset server.
+
+---
+
+## Cobalt vs the Usual Pile
+
+| Need | Separate Paid / Heavy Setup | Cobalt IDE |
 |---|---|---|
-| **Cobalt Workspace** (`File` menu) | [`plugins/cobalt-workspace/`](plugins/cobalt-workspace) | VS Code-style multi-folder workspaces: **Add Folder to Workspace…**, **Open Workspace…**, **Save Workspace As…** (`.cobalt-workspace`), and right-click **Remove Folder from Workspace** (never deletes files on disk). Stores wrapper `.iml` files inside the active project's `.idea/cobalt-workspace/`. |
-| **Cobalt Git** (left sidebar / `Tools`) | [`plugins/cobalt-vcs/`](plugins/cobalt-vcs) | Launches **`gitui`** inside the embedded terminal for any workspace repo. Replaces bundled `intellij.vcs.git`, `intellij.vcs.git.commit.modal`, `intellij.vcs.github.plugin`, and `intellij.vcs.gitlab`. |
-| **Cobalt DB** (right sidebar) | [`plugins/cobalt-db/`](plugins/cobalt-db) | Pure-Kotlin client with zero extra driver downloads for **SQLite**, **PostgreSQL**, **MySQL**, **MongoDB**, **Redis / DragonflyDB**, **ClickHouse**, **ScyllaDB / Cassandra**, **Typesense**, and **Elasticsearch**. OS keychain passwords (`PasswordSafe`), URI paste, MongoDB `SCRAM-SHA-256`/`SCRAM-SHA-1`/`authSource`, `SCAN`-only Redis browsing, multi-tab query workbench, syntax highlighting, history, bookmarks, pagination, and CSV/JSON export. |
-| **Cobalt Run** (bottom bar) | [`plugins/cobalt-run/`](plugins/cobalt-run) | 4-field Run Configuration panel (**Action**, live **Command preview**, **Directory**, collapsible **Args / Env**). Auto-detects `go.mod`, `Cargo.toml`, `rebar.config`, `package.json` (npm/pnpm/yarn/bun for Node, Express, NestJS, Next.js, Vite, React, Vue, Svelte), `dune-project`, `CMakeLists.txt`, and `Makefile`. |
+| Go, Rust, Web, C/C++, Java, Kotlin, Erlang, OCaml | Multiple IDEs or paid All Products Pack | **One Apache 2.0 IDE** |
+| Ultimate / AI upsell banners | Everywhere | **Stripped (`eap="false"`)** |
+| Multi-folder workspaces | Buried in `Project Structure → Modules` | **1-click `Add Folder to Workspace…`** |
+| Git on huge repos | Slow built-in VCS | **`gitui` in embedded terminal** |
+| 9 databases (SQL, NoSQL, Search, Cache) | Compass + DBeaver + Redis Insight + curl | **Built-in `cobalt-db` workbench** |
+| Running services/scripts | 15-field Edit Configurations | **4-field `Cobalt Run` panel** |
+| Claude Code / Antigravity / Codex | Paid AI subscription or external terminals | **Right-sidebar TUIs + `OSS AI Host`** |
+| WebP support | Often removed in custom builds | **`intellij.webp` kept** |
 
 ---
 
@@ -75,14 +133,14 @@ Cobalt keeps IntelliJ IDEA Community's editor, indexing, JVM tooling, and `intel
 
 ## Optional Local Tools
 
-Cobalt connects to standard open binaries on `PATH` (each can be overridden with a JVM property):
+Cobalt connects to open binaries on `PATH` (each overridable via JVM system property):
 
-| Tool | Purpose | Override property |
+| Tool | Purpose | Override |
 |---|---|---|
 | `gopls` | Go LSP | `-Dcobalt.go.gopls.path` |
 | `rust-analyzer` | Rust LSP | `-Dcobalt.rust.analyzer.path` |
 | `elp` / `erlang_ls` | Erlang LSP | `-Dcobalt.erlang.lsp.path` |
-| `typescript-language-server` | JS / TS / React / Node / Next / Nest LSP | `-Dcobalt.web.tsserver.path` |
+| `typescript-language-server` | JS / TS / React / Node / Express / Next / Nest LSP | `-Dcobalt.web.tsserver.path` |
 | `vue-language-server` | Vue LSP | `-Dcobalt.web.vue.path` |
 | `svelteserver` | Svelte LSP | `-Dcobalt.web.svelte.path` |
 | `vscode-css-language-server` | CSS / SCSS / SASS / LESS LSP | `-Dcobalt.web.css.path` |
@@ -95,29 +153,26 @@ Cobalt connects to standard open binaries on `PATH` (each can be overridden with
 
 ---
 
-## Build & Architecture
+## Build & Releases
 
-Cobalt follows the same isolation pattern as `AndroidStudioProperties` so upstream `intellij-community` merges stay clean:
+Trigger the **Cobalt IDE** workflow ([`Cobalt.yml`](.github/workflows/Cobalt.yml)) via `workflow_dispatch` or push a tag matching `cobalt/v*` (recommended first public tag: **`cobalt/v0.1.0`**).
 
-- [`cobalt-customization/`](cobalt-customization) — `CobaltApplicationInfo.xml` (`CB` prefix, `eap="false"`), `CobaltPlugin.xml`, faceted prism SVG icons, splash images, and Cobalt themes.
-- [`build/cobalt-images/`](build/cobalt-images) — Linux, Windows, and macOS installer/launcher assets.
-- [`build/src/org/jetbrains/intellij/build/CobaltProperties.kt`](build/src/org/jetbrains/intellij/build/CobaltProperties.kt) — strips 21 unused/replaced bundled plugins (keeps `intellij.webp`), bundles all Cobalt plugins, clears `uninstallFeedbackUrl`, and sets `-Dllm.show.ai.promotion.window.on.start=false` and `-Didea.ultimate.features.hints.enabled=false`.
-- [`build/src/CobaltInstallersBuildTarget.kt`](build/src/CobaltInstallersBuildTarget.kt) — distribution entry point used by [`.github/workflows/Cobalt.yml`](.github/workflows/Cobalt.yml).
-
-### Trigger a CI build
-Run the **Cobalt IDE** workflow (`Cobalt.yml`) via GitHub Actions `workflow_dispatch` (or push a `cobalt/v*` tag). Artifacts are uploaded for Linux (`.tar.gz`), Windows (`.exe`/`.zip`), and macOS (`.sit`/`.dmg`).
+Artifacts are produced for:
+- **Linux** (`.tar.gz`)
+- **Windows** (`.exe` / `.zip`)
+- **macOS** (`.sit` / `.dmg`)
 
 ---
 
 ## Roadmap
 
-- **`plugins/cobalt-debug/`:** single Debug Adapter Protocol (DAP) plugin plugged into IntelliJ's built-in XDebugger UI for **Go** (`dlv dap`), **Rust / C / C++** (`lldb-dap`), and **Node.js / JS / TS / React** (`js-debug`), alongside the bundled JVM debugger for Java and Kotlin.
-- **`OSS AI Host` extensions:** convert VS Code `contributes.themes` JSON into Cobalt editor `.xml` schemes, wire `.tmLanguage.json` grammars into the bundled `textmate` plugin for unbundled languages (Zig, Elixir, PHP), and iterate against live `.vsix` packages (extra `vscode.*` APIs, `cobalt://` OAuth callbacks).
+- **`plugins/cobalt-debug/`:** unified DAP debugger into IntelliJ's XDebugger UI for **Go** (`dlv dap`), **Rust / C / C++** (`lldb-dap`), and **Node / JS / TS / React** (`js-debug`), alongside bundled Java/Kotlin debugging.
+- **`OSS AI Host` extensions:** VS Code `contributes.themes` → Cobalt `.xml` color scheme converter, `.tmLanguage.json` grammar loading via bundled `textmate` for unbundled languages (Zig, Elixir, PHP), and live `.vsix` API iteration (`cobalt://` OAuth callbacks).
 - **Language polish:** New File templates, code folding, `StructureView`, and external formatters (`gofmt`, `rustfmt`, `prettier`, `clang-format`, `ocamlformat`, `rebar3 fmt`) across Go, Rust, Erlang, OCaml, and C/C++.
-- **Distribution prep:** signed installers and swapping root `LICENSE.txt` to Apache 2.0 (retaining `NOTICE.txt`).
+- **Release hardening:** signed installers and swapping root `LICENSE.txt` to Apache 2.0 (preserving `NOTICE.txt`).
 
 ---
 
 ## License & Attribution
 
-Cobalt builds on [IntelliJ IDEA Community Edition](https://github.com/JetBrains/intellij-community) (Apache 2.0 License). Original copyright headers and `NOTICE.txt` attributions are preserved. Extensions installed via Open VSX remain under their respective licenses.
+Cobalt builds on [IntelliJ IDEA Community Edition](https://github.com/JetBrains/intellij-community) under the **Apache 2.0 License**. Original copyright headers and `NOTICE.txt` attributions are preserved. Extensions installed via Open VSX remain under their respective licenses.
