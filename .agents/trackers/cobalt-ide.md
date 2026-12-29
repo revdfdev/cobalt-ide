@@ -24,7 +24,7 @@ Stays the same: upstream `platform/`, `community-resources/`, `IdeaCommunityProp
 | R9 | Database tool — Redis / DragonflyDB | `plugins/cobalt-db/` browses Redis and DragonflyDB keys with `SCAN` (never `KEYS *`), views/edits strings/hashes/lists/sets/sorted sets with TTL, and runs commands with optional TLS and `PasswordSafe` credentials | — | — | N/A (not requested) | — |
 | R10 | Cobalt two-tone themes | Cobalt ships **Cobalt Two-Tone** (dark gunmetal-slate chrome + light off-white editor, Brackets/Sublime style) and **Cobalt Obsidian** (dark midnight-cobalt chrome + slate editor) | — | — | N/A (not requested) | — |
 | R11 | Multi-folder workspaces | `plugins/cobalt-workspace/` provides 1-click `File → Add Folder to Workspace…`, right-click `Remove Folder from Workspace` (unmounts only, never deletes files), `.cobalt-workspace` save/reopen, and remembers the last-used folder without forcing `~/CobaltProjects` | — | — | N/A (not requested) | — |
-| R12 | External AI compatibility | `com.intellij.ml.llm` remains enabled (promo popup suppressed via `-Dllm.show.ai.promotion.window.on.start=false`) so Antigravity and Claude Code agents can install and run via JetBrains AI → Settings → Agents (ACP) and Terminal | — | — | N/A (not requested) | — |
+| R12 | External AI sidebar | `plugins/cobalt-ai/` provides a right-sidebar tool window hosting Claude Code (`claude`) and Antigravity (`agy`) directly in the active project root with zero dependency on JetBrains AI (`com.intellij.ml.llm` is not bundled in `intellij-community`) | — | — | N/A (not requested) | — |
 
 ## Slices
 1. Wait for CI run `52507003157` baseline result → R1, R3, R5 (Go/Rust/Erlang)
@@ -48,7 +48,7 @@ Wait for GitHub Actions run `52512693619` to finish, then start slice 2 (bloat r
 - Keep upstream `intellij_idea` and `pycharm` stages in `Dockerfile` — avoids merge conflicts with upstream.
 - Replace built-in VCS with `plugins/cobalt-vcs/` embedding `gitui` (Rust Git TUI) via `pty4j` — instant even on huge repos like `intellij-community` and zero IntelliJ Git lag; rejected `lazygit` and building a separate custom Git GUI from scratch.
 - Add `cobalt-db` (SQL, MongoDB, Redis/DragonflyDB), two-tone Brackets/Sublime-style themes, and VS Code-style `cobalt-workspace` as bundled plugins inside Cobalt — rejected relying only on external standalone apps or IntelliJ's `Project Structure → Modules` dialog.
-- Keep JetBrains AI (`com.intellij.ml.llm`) enabled with `-Dllm.show.ai.promotion.window.on.start=false` — Antigravity's official JetBrains integration installs through JetBrains AI → Settings → Agents (ACP), and Claude Code can use the same agent host; rejected suppressing `com.intellij.ml.llm`.
+- Build `plugins/cobalt-ai/` as a dedicated right-sidebar AI tool window hosting `claude` and `agy` directly in the project root — `com.intellij.ml.llm` is not bundled in `intellij-community`, so relying on JetBrains AI -> Settings -> Agents does not work out of the box.
 
 ## Risks
 - Removing a bundled plugin that a kept plugin depends on can fail plugin verification or startup → handled in slice 2 by CI verification of `Cobalt.yml`.
