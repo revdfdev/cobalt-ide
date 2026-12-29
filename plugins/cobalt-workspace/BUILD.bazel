@@ -22,11 +22,13 @@ jvm_library(
     deps = [
         # do not sort,
         "@lib//:kotlin-stdlib",
+        "//platform/analysis-api:analysis",
         "//platform/core-api:core",
         "//platform/core-impl",
         "//platform/core-ui",
         "//platform/ide-core",
         "//platform/lang-api:lang",
+        "//platform/lang-core:lang-core",
         "//platform/lang-impl",
         "//platform/platform-api:ide",
         "//platform/platform-util-io:ide-util-io",
