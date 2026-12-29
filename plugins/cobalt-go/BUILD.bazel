@@ -1,10 +1,9 @@
 load("@community//build:jps_module.bzl", "jps_module")
-load("@community//platform/build-scripts/bazel-rules:ij_plugin.bzl", "ij_plugin")
 load("@rules_jvm//:jvm.bzl", "jvm_library")
 
 ### auto-generated section `build intellij.cobalt.go` start
 jvm_library(
-    name = "cobalt.go",
+    name = "cobalt-go",
     srcs = glob(
         [
             "src/**/*.kt",
@@ -27,34 +26,25 @@ jvm_library(
     deps = [
         # do not sort,
         "@lib//:kotlin-stdlib",
-        "//platform/analysis-api:analysis",
         "//platform/core-api:core",
         "//platform/core-impl",
+        "//platform/analysis-api:analysis",
         "//platform/editor-ui-api:editor-ui",
         "//platform/ide-core",
+        "//platform/platform-util-io:ide-util-io",
         "//platform/lang-api:lang",
         "//platform/lang-impl",
         "//platform/lsp",
         "//platform/lsp-impl",
-        "//platform/platform-util-io:ide-util-io",
         "//platform/util:util-ui",
     ],
 )
 ### auto-generated section `build intellij.cobalt.go` end
 
-### auto-generated section `plugin intellij.cobalt.go` start
-ij_plugin(
-    name = "cobalt.go_plugin",
-    descriptor_module = ":cobalt.go",
-    visibility = ["//visibility:public"],
-)
-### auto-generated section `plugin intellij.cobalt.go` end
-
 ### auto-generated section `iml intellij.cobalt.go` start
 jps_module(
     name = "intellij.cobalt.go",
     descriptors = ["resources/META-INF/plugin.xml"],
-    plugin = True,
-    target = "cobalt.go",
+    target = "cobalt-go",
 )
 ### auto-generated section `iml intellij.cobalt.go` end

@@ -1,10 +1,9 @@
 load("@community//build:jps_module.bzl", "jps_module")
-load("@community//platform/build-scripts/bazel-rules:ij_plugin.bzl", "ij_plugin")
 load("@rules_jvm//:jvm.bzl", "jvm_library")
 
 ### auto-generated section `build intellij.cobalt.cpp` start
 jvm_library(
-    name = "cobalt.cpp",
+    name = "cobalt-cpp",
     srcs = glob(
         [
             "src/**/*.kt",
@@ -27,34 +26,25 @@ jvm_library(
     deps = [
         # do not sort,
         "@lib//:kotlin-stdlib",
-        "//platform/analysis-api:analysis",
         "//platform/core-api:core",
         "//platform/core-impl",
+        "//platform/analysis-api:analysis",
         "//platform/editor-ui-api:editor-ui",
         "//platform/ide-core",
+        "//platform/platform-util-io:ide-util-io",
         "//platform/lang-api:lang",
         "//platform/lang-impl",
         "//platform/lsp",
         "//platform/lsp-impl",
-        "//platform/platform-util-io:ide-util-io",
         "//platform/util:util-ui",
     ],
 )
 ### auto-generated section `build intellij.cobalt.cpp` end
 
-### auto-generated section `plugin intellij.cobalt.cpp` start
-ij_plugin(
-    name = "cobalt.cpp_plugin",
-    descriptor_module = ":cobalt.cpp",
-    visibility = ["//visibility:public"],
-)
-### auto-generated section `plugin intellij.cobalt.cpp` end
-
 ### auto-generated section `iml intellij.cobalt.cpp` start
 jps_module(
     name = "intellij.cobalt.cpp",
     descriptors = ["resources/META-INF/plugin.xml"],
-    plugin = True,
-    target = "cobalt.cpp",
+    target = "cobalt-cpp",
 )
 ### auto-generated section `iml intellij.cobalt.cpp` end

@@ -11,7 +11,7 @@ exports_files(
 
 ### auto-generated section `build intellij.cobalt.customization` start
 jvm_library(
-    name = "customization",
+    name = "cobalt-customization",
     srcs = glob(
         [],
         allow_empty = True,
@@ -20,7 +20,6 @@ jvm_library(
     resource_strip_prefix = "resources",
     resources = glob(
         ["resources/**/*"],
-        allow_empty = True,
     ),
     visibility = ["//visibility:public"],
     runtime_deps = [
@@ -37,10 +36,12 @@ jvm_library(
 ### auto-generated section `iml intellij.cobalt.customization` start
 jps_module(
     name = "intellij.cobalt.customization",
-    target = "customization",
+    target = "cobalt-customization",
     exports = [
         "resources/META-INF/CobaltPlugin.xml",
         "resources/idea/CobaltApplicationInfo.xml",
+        "resources/themes/cobalt-obsidian.xml",
+        "resources/themes/cobalt-two-tone.xml",
     ],
 )
 ### auto-generated section `iml intellij.cobalt.customization` end

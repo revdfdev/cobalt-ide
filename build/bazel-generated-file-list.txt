@@ -229,6 +229,7 @@ build/tasks intellij.idea.community.build.tasks intellij.idea.community.build.ta
 build/tasks/testFramework intellij.idea.community.build.tasks.testFramework
 build/tasks/tests/buildScripts intellij.idea.community.build.tasks.tests.buildScripts
 build/tests intellij.idea.community.build.tests
+cobalt-customization intellij.cobalt.customization
 commandInterface intellij.commandInterface
 community-resources intellij.idea.community.customization
 community-resources/ide-customization intellij.idea.community.ide.customization
@@ -1326,6 +1327,18 @@ plugins/ant intellij.ant intellij.ant.tests
 plugins/ant/jps-plugin intellij.ant.jps intellij.ant.jps.tests
 plugins/built-in-help intellij.builtInHelp intellij.builtInHelp.tests
 plugins/classic-ui intellij.classic.ui
+plugins/cobalt-ai intellij.cobalt.ai
+plugins/cobalt-cpp intellij.cobalt.cpp
+plugins/cobalt-db intellij.cobalt.db
+plugins/cobalt-erlang intellij.cobalt.erlang
+plugins/cobalt-go intellij.cobalt.go
+plugins/cobalt-ocaml intellij.cobalt.ocaml
+plugins/cobalt-run intellij.cobalt.run
+plugins/cobalt-rust intellij.cobalt.rust
+plugins/cobalt-vcs intellij.cobalt.vcs
+plugins/cobalt-vscode-host intellij.cobalt.vscode.host
+plugins/cobalt-web intellij.cobalt.web
+plugins/cobalt-workspace intellij.cobalt.workspace
 plugins/color-schemes/all-hallows-eve-color-scheme intellij.color.scheme.all_hallows_eve
 plugins/color-schemes/blackboard-color-scheme intellij.color.scheme.blackboard
 plugins/color-schemes/cobalt-color-scheme intellij.color.scheme.cobalt

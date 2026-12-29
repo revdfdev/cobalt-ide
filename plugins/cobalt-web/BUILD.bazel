@@ -1,10 +1,9 @@
 load("@community//build:jps_module.bzl", "jps_module")
-load("@community//platform/build-scripts/bazel-rules:ij_plugin.bzl", "ij_plugin")
 load("@rules_jvm//:jvm.bzl", "jvm_library")
 
 ### auto-generated section `build intellij.cobalt.web` start
 jvm_library(
-    name = "cobalt.web",
+    name = "cobalt-web",
     srcs = glob(
         [
             "src/**/*.kt",
@@ -19,43 +18,31 @@ jvm_library(
         ["resources/**/*"],
     ),
     visibility = ["//visibility:public"],
-    runtime_deps = [
-        # do not sort,
-        "//platform/core-ui",
-        "//platform/platform-frontend:frontend",
-    ],
+    runtime_deps = ["//platform/platform-frontend:frontend"],
     deps = [
         # do not sort,
         "@lib//:kotlin-stdlib",
-        "//platform/analysis-api:analysis",
         "//platform/core-api:core",
         "//platform/core-impl",
+        "//platform/core-ui",
+        "//platform/analysis-api:analysis",
         "//platform/editor-ui-api:editor-ui",
         "//platform/ide-core",
         "//platform/platform-impl:ide-impl",
+        "//platform/platform-util-io:ide-util-io",
         "//platform/lang-api:lang",
         "//platform/lang-impl",
         "//platform/lsp",
         "//platform/lsp-impl",
-        "//platform/platform-util-io:ide-util-io",
         "//platform/util:util-ui",
     ],
 )
 ### auto-generated section `build intellij.cobalt.web` end
 
-### auto-generated section `plugin intellij.cobalt.web` start
-ij_plugin(
-    name = "cobalt.web_plugin",
-    descriptor_module = ":cobalt.web",
-    visibility = ["//visibility:public"],
-)
-### auto-generated section `plugin intellij.cobalt.web` end
-
 ### auto-generated section `iml intellij.cobalt.web` start
 jps_module(
     name = "intellij.cobalt.web",
     descriptors = ["resources/META-INF/plugin.xml"],
-    plugin = True,
-    target = "cobalt.web",
+    target = "cobalt-web",
 )
 ### auto-generated section `iml intellij.cobalt.web` end

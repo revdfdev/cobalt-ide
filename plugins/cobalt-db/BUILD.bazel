@@ -1,10 +1,9 @@
 load("@community//build:jps_module.bzl", "jps_module")
-load("@community//platform/build-scripts/bazel-rules:ij_plugin.bzl", "ij_plugin")
 load("@rules_jvm//:jvm.bzl", "jvm_library")
 
 ### auto-generated section `build intellij.cobalt.db` start
 jvm_library(
-    name = "cobalt.db",
+    name = "cobalt-db",
     srcs = glob(
         [
             "src/**/*.kt",
@@ -22,34 +21,25 @@ jvm_library(
     deps = [
         # do not sort,
         "@lib//:kotlin-stdlib",
-        "//libraries/sqlite:sqlite",
+        "//libraries/sqlite",
         "//platform/core-api:core",
         "//platform/core-impl",
         "//platform/core-ui",
-        "//platform/credential-store:credential-store",
-        "//platform/ide-core",
-        "//platform/lang-api:lang",
+        "//platform/credential-store",
         "//platform/platform-api:ide",
+        "//platform/ide-core",
         "//platform/platform-util-io:ide-util-io",
+        "//platform/lang-api:lang",
         "//platform/projectModel-api:projectModel",
         "//platform/util:util-ui",
     ],
 )
 ### auto-generated section `build intellij.cobalt.db` end
 
-### auto-generated section `plugin intellij.cobalt.db` start
-ij_plugin(
-    name = "cobalt.db_plugin",
-    descriptor_module = ":cobalt.db",
-    visibility = ["//visibility:public"],
-)
-### auto-generated section `plugin intellij.cobalt.db` end
-
 ### auto-generated section `iml intellij.cobalt.db` start
 jps_module(
     name = "intellij.cobalt.db",
     descriptors = ["resources/META-INF/plugin.xml"],
-    plugin = True,
-    target = "cobalt.db",
+    target = "cobalt-db",
 )
 ### auto-generated section `iml intellij.cobalt.db` end

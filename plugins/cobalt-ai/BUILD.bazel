@@ -1,10 +1,9 @@
 load("@community//build:jps_module.bzl", "jps_module")
-load("@community//platform/build-scripts/bazel-rules:ij_plugin.bzl", "ij_plugin")
 load("@rules_jvm//:jvm.bzl", "jvm_library")
 
 ### auto-generated section `build intellij.cobalt.ai` start
 jvm_library(
-    name = "cobalt.ai",
+    name = "cobalt-ai",
     srcs = glob(
         [
             "src/**/*.kt",
@@ -25,29 +24,21 @@ jvm_library(
         "//platform/core-api:core",
         "//platform/core-impl",
         "//platform/core-ui",
-        "//platform/ide-core",
-        "//platform/lang-api:lang",
         "//platform/platform-api:ide",
+        "//platform/ide-core",
         "//platform/platform-util-io:ide-util-io",
+        "//platform/lang-api:lang",
+        "//platform/terminal",
         "//platform/util:util-ui",
         "//plugins/terminal",
     ],
 )
 ### auto-generated section `build intellij.cobalt.ai` end
 
-### auto-generated section `plugin intellij.cobalt.ai` start
-ij_plugin(
-    name = "cobalt.ai_plugin",
-    descriptor_module = ":cobalt.ai",
-    visibility = ["//visibility:public"],
-)
-### auto-generated section `plugin intellij.cobalt.ai` end
-
 ### auto-generated section `iml intellij.cobalt.ai` start
 jps_module(
     name = "intellij.cobalt.ai",
     descriptors = ["resources/META-INF/plugin.xml"],
-    plugin = True,
-    target = "cobalt.ai",
+    target = "cobalt-ai",
 )
 ### auto-generated section `iml intellij.cobalt.ai` end

@@ -1,10 +1,9 @@
 load("@community//build:jps_module.bzl", "jps_module")
-load("@community//platform/build-scripts/bazel-rules:ij_plugin.bzl", "ij_plugin")
 load("@rules_jvm//:jvm.bzl", "jvm_library")
 
 ### auto-generated section `build intellij.cobalt.vcs` start
 jvm_library(
-    name = "cobalt.vcs",
+    name = "cobalt-vcs",
     srcs = glob(
         [
             "src/**/*.kt",
@@ -25,30 +24,23 @@ jvm_library(
         "//platform/core-api:core",
         "//platform/core-impl",
         "//platform/core-ui",
-        "//platform/ide-core",
-        "//platform/lang-api:lang",
+        "//platform/editor-ui-api:editor-ui",
         "//platform/platform-api:ide",
+        "//platform/ide-core",
         "//platform/platform-util-io:ide-util-io",
+        "//platform/lang-api:lang",
         "//platform/projectModel-api:projectModel",
+        "//platform/terminal",
         "//platform/util:util-ui",
         "//plugins/terminal",
     ],
 )
 ### auto-generated section `build intellij.cobalt.vcs` end
 
-### auto-generated section `plugin intellij.cobalt.vcs` start
-ij_plugin(
-    name = "cobalt.vcs_plugin",
-    descriptor_module = ":cobalt.vcs",
-    visibility = ["//visibility:public"],
-)
-### auto-generated section `plugin intellij.cobalt.vcs` end
-
 ### auto-generated section `iml intellij.cobalt.vcs` start
 jps_module(
     name = "intellij.cobalt.vcs",
     descriptors = ["resources/META-INF/plugin.xml"],
-    plugin = True,
-    target = "cobalt.vcs",
+    target = "cobalt-vcs",
 )
 ### auto-generated section `iml intellij.cobalt.vcs` end
