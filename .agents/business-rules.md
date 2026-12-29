@@ -1,0 +1,16 @@
+# Business rules
+
+## Privacy and branding
+
+- Cobalt sends nothing to JetBrains and shows no JetBrains assets. (project owner, 2026-12-30; where: error dialog, startup error window, surveys, log upload)
+
+## Features
+
+- Cobalt has its own database plugin and uses the SQLite library of the platform. (project owner, 2026-12-30; where: `plugins/cobalt-db`)
+- Cobalt bundles gitui. It has no blame and no gutter markers. (project owner, 2026-12-30; where: `plugins/cobalt-vcs`)
+- VSIX extensions have their own panel, separate from the OSS AI Host. (project owner, 2026-12-30; where: `plugins/cobalt-vscode-host`)
+- VSIX becomes the plugin system of Cobalt in the future. A Kotlin layer connects the VSIX extensions to the IDE. The JetBrains Marketplace stays until then. (project owner, 2026-12-30; where: `plugins/cobalt-vscode-host`)
+
+## Release
+
+- Cobalt uses no paid signing certificates. (project owner, 2026-12-30; where: `.github/workflows/Cobalt.yml`)

@@ -177,11 +177,14 @@ Artifacts are produced for:
 - **`plugins/cobalt-devops/`:** DevOps & Observability panel — **Docker / Compose** (containers, logs, exec), **Kubernetes / Helm** (contexts, pods, services, logs, `port-forward`, `helm_ls` / `yaml-language-server`), **Terraform** (`terraform-ls`), and **Grafana / Prometheus / Loki** query tab (PromQL, LogQL, dashboard links).
 - **`plugins/cobalt-debug/`:** unified DAP debugger into IntelliJ's XDebugger UI for **Go** (`dlv dap`), **Rust / C / C++** (`lldb-dap`), and **Node / JS / TS / React** (`js-debug`), alongside bundled Java/Kotlin debugging.
 - **`OSS AI Host` extensions:** VS Code `contributes.themes` → Cobalt `.xml` color scheme converter, `.tmLanguage.json` grammar loading via bundled `textmate` for unbundled languages (Zig, Elixir, PHP), and live `.vsix` API iteration (`cobalt://` OAuth callbacks).
+- **VSIX plugin system:** a Kotlin layer connects the `vscode.*` API to the IntelliJ features. VSIX extensions replace the JetBrains Marketplace later.
 - **Language polish:** New File templates, code folding, `StructureView`, and external formatters (`gofmt`, `rustfmt`, `prettier`, `clang-format`, `ocamlformat`, `rebar3 fmt`) across Go, Rust, Erlang, OCaml, and C/C++.
-- **Release hardening:** signed installers and swapping root `LICENSE.txt` to Apache 2.0 (preserving `NOTICE.txt`).
+- **Release hardening:** signed installers.
 
 ---
 
 ## License & Attribution
 
-Cobalt builds on [IntelliJ IDEA Community Edition](https://github.com/JetBrains/intellij-community) under the **Apache 2.0 License**. Original copyright headers and `NOTICE.txt` attributions are preserved. Extensions installed via Open VSX remain under their respective licenses.
+Cobalt builds on [IntelliJ IDEA Community Edition](https://github.com/JetBrains/intellij-community) under the **Apache 2.0 License**. Original copyright headers and `NOTICE.txt` attributions are preserved. Cobalt is an independent project. JetBrains does not make, sponsor or support it. JetBrains and IntelliJ IDEA are trademarks of JetBrains s.r.o. Extensions installed via Open VSX remain under their respective licenses.
+
+Cobalt sends no reports or usage data to JetBrains. It contacts JetBrains servers to list and download plugins and JDKs.
