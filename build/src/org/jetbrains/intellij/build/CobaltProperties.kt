@@ -35,16 +35,39 @@ open class CobaltProperties(private val communityHomeDir: Path) : IdeaCommunityP
       "intellij.cobalt.customization",
     )
 
-    productLayout.bundledPluginModules = productLayout.bundledPluginModules.addAll(
-      listOf(
-        "intellij.cobalt.go",
-        "intellij.cobalt.rust",
-        "intellij.cobalt.erlang",
-        "intellij.cobalt.web",
-        "intellij.cobalt.ocaml",
-        "intellij.cobalt.cpp",
-      ),
+    val cobaltRemovedPlugins = setOf(
+      "intellij.featuresTrainer",
+      "intellij.performanceTesting",
+      "intellij.copyright",
+      "intellij.keymap.eclipse",
+      "intellij.keymap.visualStudio",
+      "intellij.keymap.netbeans",
+      "intellij.grazie",
+      "intellij.mermaid",
+      "intellij.eclipse",
+      "intellij.testng",
+      "intellij.java.i18n",
+      "intellij.java.byteCodeViewer",
+      "intellij.java.coverage",
+      "intellij.java.decompiler",
+      "intellij.javaFX.community",
+      "intellij.groovy.scripting",
+      "intellij.groovy.live.templates",
     )
+
+    productLayout.bundledPluginModules = productLayout.bundledPluginModules
+      .removeAll { it in cobaltRemovedPlugins }
+      .addAll(
+        listOf(
+          "intellij.cobalt.go",
+          "intellij.cobalt.rust",
+          "intellij.cobalt.erlang",
+          "intellij.cobalt.web",
+          "intellij.cobalt.ocaml",
+          "intellij.cobalt.cpp",
+          "intellij.cobalt.ai",
+        ),
+      )
 
     productLayout.buildAllCompatiblePlugins = false
     baseDownloadUrl = "https://github.com/revdfdev/cobalt-ide/releases"
@@ -59,6 +82,7 @@ open class CobaltProperties(private val communityHomeDir: Path) : IdeaCommunityP
     ideaCommunityWindowsCustomizer(communityHomeDir) {
       fullName { "Cobalt" }
       installDirName = "Cobalt"
+      uninstallFeedbackUrl { null }
       fileAssociations = listOf("java", "gradle", "groovy", "kt", "kts", "pom", "go", "rs", "js", "mjs", "cjs", "ts", "jsx", "tsx", "erl", "hrl", "escript", "ml", "mli")
     }
 
