@@ -2,6 +2,7 @@
 # from the checkout, and a distribution target names them in `class_file_rules`.
 exports_files(
     [
+        "cobalt.json",
         "idea-community.json",
         "platform.json",
         # The cases of the tests of `dist-installer check-class-files`.

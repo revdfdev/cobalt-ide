@@ -30,6 +30,11 @@ open class CobaltProperties(private val communityHomeDir: Path) : IdeaCommunityP
     platformPrefix = "Cobalt"
     applicationInfoModule = "intellij.cobalt.customization"
     imagesDirectoryPath = communityHomeDir.resolve("build/cobalt-images")
+    // Cobalt does not bundle Java Coverage, so the IDEA Community rules for its jars would match no file.
+    classFileRules = listOf(
+      communityHomeDir.resolve("build/class-file-rules/platform.json"),
+      communityHomeDir.resolve("build/class-file-rules/cobalt.json"),
+    )
 
     productLayout.productImplementationModules = listOf(
       "intellij.platform.starter",
