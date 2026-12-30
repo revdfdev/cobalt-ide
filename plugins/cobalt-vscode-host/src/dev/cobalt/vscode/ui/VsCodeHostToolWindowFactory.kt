@@ -53,7 +53,7 @@ private class VsCodeHostPanel(project: Project) : JBPanelWithEmptyText(BorderLay
     service.webviewContainer = this
   }
 
-  override fun showWebview(viewId: String, html: String) {
+  override fun showWebview(viewId: String, title: String, html: String) {
     if (!JBCefApp.isSupported()) return
     if (componentCount == 0) add(webviewTabs, BorderLayout.CENTER)
     val (browser, bridge) = browsers.getOrPut(viewId) {
@@ -64,28 +64,53 @@ private class VsCodeHostPanel(project: Project) : JBPanelWithEmptyText(BorderLay
         null
       }
       Disposer.register(this, b)
-      webviewTabs.addTab(viewId, b.component)
+      webviewTabs.addTab(title, b.component)
       WebviewBrowser(b, """
         <script>
-        window.acquireVsCodeApi = function() {
-          return {
+        (function() {
+          var state;
+          var api = {
             postMessage: function(msg) { ${query.inject("JSON.stringify(msg)")} },
-            getState: function() { return undefined; },
-            setState: function(s) { return s; }
+            getState: function() { return state; },
+            setState: function(s) { state = s; return s; }
           };
-        };
+          window.acquireVsCodeApi = function() { return api; };
+          document.addEventListener('DOMContentLoaded', function() {
+            document.body.classList.add('${webviewThemeClass()}');
+            document.body.dataset.vscodeThemeKind = '${webviewThemeClass()}';
+          });
+        })();
         </script>
       """.trimIndent())
     }
-    browser.loadHTML(insertBridge(html, bridge))
-    webviewTabs.selectedComponent = browser.component
+    service.publishPage(viewId, insertBridge(html, webviewThemeStyle() + bridge))?.let(browser::loadURL)
     revalidate()
     repaint()
   }
 
+  override fun selectWebview(viewId: String) {
+    browsers[viewId]?.let { webviewTabs.selectedComponent = it.browser.component }
+  }
+
+  override fun closeWebview(viewId: String) {
+    val browser = browsers.remove(viewId)?.browser ?: return
+    webviewTabs.remove(browser.component)
+    Disposer.dispose(browser)
+    // The empty text shows only when the panel has no child.
+    if (browsers.isEmpty()) removeAll()
+    revalidate()
+    repaint()
+  }
+
+  override fun closeAllWebviews() {
+    browsers.keys.toList().forEach(::closeWebview)
+  }
+
   override fun postMessage(viewId: String, messageJson: String) {
     val browser = browsers[viewId]?.browser ?: return
-    browser.cefBrowser.executeJavaScript("window.dispatchEvent(new MessageEvent('message', { data: $messageJson }));", "", 0)
+    // As in VS Code, a host message has the origin of the page. Some pages reject a message with a different origin.
+    val event = "new MessageEvent('message', { data: $messageJson, origin: window.origin, source: window })"
+    browser.cefBrowser.executeJavaScript("window.dispatchEvent($event);", "", 0)
   }
 
   override fun dispose() {

@@ -4,6 +4,7 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParseException
 import com.google.gson.JsonParser
+import com.intellij.CommonBundle
 import com.intellij.credentialStore.CredentialAttributes
 import com.intellij.credentialStore.Credentials
 import com.intellij.credentialStore.generateServiceName
@@ -15,14 +16,19 @@ import com.intellij.execution.process.ProcessEvent
 import com.intellij.execution.process.ProcessOutputType
 import com.intellij.ide.BrowserUtil
 import com.intellij.ide.passwordSafe.PasswordSafe
+import com.intellij.notification.NotificationAction
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.util.Key
+import com.intellij.openapi.util.text.StringUtil
+import com.intellij.ui.JBColor
 import com.intellij.util.concurrency.AppExecutorUtil
+import dev.cobalt.ai.account.AccountEnvironment
 import dev.cobalt.vscode.CobaltVsCodeBundle
 import dev.cobalt.vscode.store.InstalledVsCodeExtension
 import org.jetbrains.plugins.terminal.TerminalToolWindowManager
@@ -34,19 +40,31 @@ import java.io.OutputStreamWriter
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.TimeUnit
 
 private val LOG = logger<VsCodeHostRunner>()
+private const val SHUTDOWN_TIMEOUT_SECONDS = 3L
 
 /**
  * Spawns Bun (preferred, matching rscode) or Node as a child process running
  * resources/host/cobalt-host.js and bridges JSON-RPC lines to Cobalt IDE.
  */
-class VsCodeHostRunner(
+internal class VsCodeHostRunner(
   private val project: Project,
-  private val onLog: (String) -> Unit,
-  private val onWebviewHtml: (viewId: String, html: String) -> Unit,
-  private val onWebviewPostMessage: (viewId: String, messageJson: String) -> Unit,
+  private val listener: Listener,
 ) : Disposable {
+  /** The runner calls the listener on a background thread. */
+  internal interface Listener {
+    fun log(line: String)
+    fun activated(extensionId: String, milliseconds: Long)
+    fun activationFailed(extensionId: String, reason: String)
+    fun exited(exitCode: Int)
+    fun webviewHtml(viewId: String, title: String, html: String)
+    fun webviewShow(viewId: String)
+    fun webviewDispose(viewId: String)
+    fun webviewPostMessage(viewId: String, messageJson: String)
+  }
+
   @Volatile
   private var activeHandler: OSProcessHandler? = null
   @Volatile
@@ -58,13 +76,14 @@ class VsCodeHostRunner(
   /** One thread at a time, so the extension gets the messages in the order that the webview sent them. */
   private val sendExecutor = AppExecutorUtil.createBoundedApplicationPoolExecutor("Cobalt VS Code Host Sender", 1)
 
-  fun findRuntime(): String? {
+  private fun findRuntime(): String? {
     val explicit = System.getProperty("cobalt.vscode.runtime.path")
     if (!explicit.isNullOrBlank()) return explicit
     return PathEnvironmentVariableUtil.findFirst("bun")?.toString()
       ?: PathEnvironmentVariableUtil.findFirst("node")?.toString()
   }
 
+  @Synchronized
   fun start(ext: InstalledVsCodeExtension) {
     stop()
     val runtime = findRuntime() ?: error(CobaltVsCodeBundle.message("vscode.status.runtime.missing"))
@@ -78,6 +97,8 @@ class VsCodeHostRunner(
       .withEnvironment("COBALT_EXT_MAIN", ext.main)
       .withEnvironment("COBALT_WORKSPACE_ROOT", project.basePath ?: ext.rootDir.toString())
       .withEnvironment("COBALT_WEBVIEW_BASE_URL", server.baseUrl)
+      .withEnvironment("COBALT_THEME_KIND", if (JBColor.isBright()) "light" else "dark")
+      .withEnvironment(AccountEnvironment.forWindow(project, accountProvider(ext.id)))
 
     val handler = OSProcessHandler(cmd)
     activeHandler = handler
@@ -89,7 +110,7 @@ class VsCodeHostRunner(
         if (activeHandler !== handler) return
         val chunk = event.text ?: return
         if (!ProcessOutputType.isStdout(outputType)) {
-          chunk.trim().takeIf { it.isNotEmpty() }?.let(onLog)
+          chunk.trim().takeIf { it.isNotEmpty() }?.let(listener::log)
           return
         }
         synchronized(stdoutBuffer) {
@@ -108,12 +129,15 @@ class VsCodeHostRunner(
         if (activeHandler !== handler) return
         activeHandler = null
         writer = null
-        onLog("Host exited with code ${event.exitCode}")
+        listener.exited(event.exitCode)
       }
     })
     handler.startNotify()
-    onLog(CobaltVsCodeBundle.message("vscode.status.running", ext.displayName, Path.of(runtime).fileName.toString()))
+    listener.log(CobaltVsCodeBundle.message("vscode.status.running", ext.displayName, Path.of(runtime).fileName.toString()))
   }
+
+  /** Returns `null` if no extension runs. */
+  fun publishPage(viewId: String, html: String): String? = webviewServer?.publishPage(viewId, html)
 
   /** The webview page can run any script, so [messageJson] is untrusted. It must be one JSON value, not raw text. */
   fun sendWebviewMessage(viewId: String, messageJson: String) {
@@ -131,11 +155,18 @@ class VsCodeHostRunner(
     sendRaw(envelope.toString())
   }
 
+  @Synchronized
   fun stop() {
+    val handler = activeHandler
+    activeHandler = null
+    // The host deactivates the extension when its input closes. The extension then stops its own child processes.
     runCatching { writer?.close() }
     writer = null
-    activeHandler?.destroyProcess()
-    activeHandler = null
+    if (handler != null) {
+      AppExecutorUtil.getAppScheduledExecutorService().schedule({
+        if (!handler.isProcessTerminated) handler.destroyProcess()
+      }, SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+    }
     runCatching { webviewServer?.close() }
     webviewServer = null
   }
@@ -159,29 +190,21 @@ class VsCodeHostRunner(
 
   private fun handleLine(extId: String, line: String) {
     val message = parseObject(line)
-    val type = message?.string("type") ?: run { onLog(line); return }
+    val type = message?.string("type") ?: run { listener.log(line); return }
     when (type) {
-      "log" -> onLog("[${message.string("level") ?: "info"}] ${message.string("text").orEmpty()}")
-      "notify" -> {
-        val text = message.string("text").orEmpty()
-        val level = when (message.string("level")) {
-          "error" -> NotificationType.ERROR
-          "warn" -> NotificationType.WARNING
-          else -> NotificationType.INFORMATION
-        }
-        NotificationGroupManager.getInstance()
-          .getNotificationGroup("Cobalt VS Code Host")
-          ?.createNotification(CobaltVsCodeBundle.message("vscode.notification.title"), text, level)
-          ?.notify(project)
-      }
+      "log" -> listener.log("[${message.string("level") ?: "info"}] ${message.string("text").orEmpty()}")
+      "notify" -> if (message.get("modal")?.asBoolean == true) showDialog(message) else showNotification(message)
       "webviewHtml" -> {
         val viewId = message.string("viewId") ?: return
-        val html = message.string("html").orEmpty()
-        onWebviewHtml(viewId, html)
+        listener.webviewHtml(viewId, message.string("title") ?: viewId, message.string("html").orEmpty())
       }
+      "webviewShow" -> message.string("viewId")?.let(listener::webviewShow)
+      "webviewDispose" -> message.string("viewId")?.let(listener::webviewDispose)
+      "activated" -> listener.activated(extId, message.get("milliseconds")?.asLong ?: 0)
+      "activationFailed" -> listener.activationFailed(extId, message.string("text").orEmpty())
       "webviewPostMessage" -> {
         val viewId = message.string("viewId") ?: return
-        message.get("message")?.let { onWebviewPostMessage(viewId, it.toString()) }
+        message.get("message")?.let { listener.webviewPostMessage(viewId, it.toString()) }
       }
       "terminalSendText" -> {
         val name = message.string("name") ?: "VS Code Host"
@@ -213,9 +236,69 @@ class VsCodeHostRunner(
         val k = message.string("key") ?: return
         PasswordSafe.instance.set(secretAttrs(extId, k), null)
       }
-      else -> onLog(line)
+      else -> listener.log(line)
     }
   }
+
+  private fun showNotification(message: JsonObject) {
+    val level = when (message.string("level")) {
+      "error" -> NotificationType.ERROR
+      "warn" -> NotificationType.WARNING
+      else -> NotificationType.INFORMATION
+    }
+    // A notification shows HTML, but an extension sends plain text.
+    val text = StringUtil.escapeXmlEntities(message.string("text").orEmpty())
+    val notification = NotificationGroupManager.getInstance()
+      .getNotificationGroup("Cobalt VS Code Host")
+      .createNotification(CobaltVsCodeBundle.message("vscode.notification.title"), text, level)
+    val items = message.items()
+    if (items.isNotEmpty()) {
+      val answer = answerTo(message)
+      items.forEachIndexed { index, item ->
+        notification.addAction(NotificationAction.createSimpleExpiring(item) { answer(index) })
+      }
+      notification.whenExpired { answer(null) }
+      notification.isImportant = true
+    }
+    notification.notify(project)
+  }
+
+  private fun showDialog(message: JsonObject) {
+    val answer = answerTo(message)
+    val items = message.items()
+    val hasCloseItem = message.get("hasCloseItem")?.asBoolean == true
+    val buttons = when {
+      items.isEmpty() -> listOf(CommonBundle.getOkButtonText())
+      hasCloseItem -> items
+      else -> items + CommonBundle.getCancelButtonText()
+    }
+    val icon = when (message.string("level")) {
+      "error" -> Messages.getErrorIcon()
+      "warn" -> Messages.getWarningIcon()
+      else -> Messages.getInformationIcon()
+    }
+    val text = listOfNotNull(message.string("text"), message.string("detail")).joinToString("\n\n")
+    ApplicationManager.getApplication().invokeLater({
+      val index = Messages.showDialog(project, text, CobaltVsCodeBundle.message("vscode.notification.title"), buttons.toTypedArray(), 0, icon)
+      answer(index.takeIf { it in items.indices })
+    }, project.disposed)
+  }
+
+  /** The host uses only the first answer. An answer for a host that stopped must not reach the next one, because the IDs start again. */
+  private fun answerTo(message: JsonObject): (Int?) -> Unit {
+    val asker = activeHandler
+    return { index ->
+      if (activeHandler === asker) {
+        val reply = JsonObject()
+        reply.addProperty("type", "notifyResult")
+        reply.add("id", message.get("id"))
+        index?.let { reply.addProperty("index", it) }
+        sendRaw(reply.toString())
+      }
+    }
+  }
+
+  private fun JsonObject.items(): List<String> = getAsJsonArray("items")?.map { it.asString }.orEmpty()
 
   private fun parseObject(line: String): JsonObject? {
     if (!line.startsWith('{')) return null

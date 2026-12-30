@@ -9,13 +9,16 @@
   <vendor>Cobalt</vendor>
 
   <dependencies>
+    <plugin id="dev.cobalt.ai"/>
     <plugin id="org.jetbrains.plugins.terminal"/>
+    <module name="intellij.libraries.commons.compress"/>
     <module name="intellij.libraries.gson"/>
     <module name="intellij.libraries.jcef"/>
     <module name="intellij.platform.core"/>
     <module name="intellij.platform.core.impl"/>
     <module name="intellij.platform.core.ui"/>
     <module name="intellij.platform.credentialStore"/>
+    <module name="intellij.platform.editor.ui"/>
     <module name="intellij.platform.ide"/>
     <module name="intellij.platform.ide.core"/>
     <module name="intellij.platform.lang"/>
@@ -29,11 +32,11 @@
     <errorHandler implementation="dev.cobalt.customization.CobaltErrorReportSubmitter"/>
     <toolWindow id="VSIX Extensions"
                 anchor="right"
-                icon="AllIcons.Nodes.Plugin"
+                icon="/icons/vsixExtensions.svg"
                 factoryClass="dev.cobalt.vscode.ui.VsCodeExtensionsToolWindowFactory"/>
     <toolWindow id="OSS AI Host"
                 anchor="right"
-                icon="AllIcons.Nodes.Plugin"
+                icon="/icons/aiHost.svg"
                 factoryClass="dev.cobalt.vscode.ui.VsCodeHostToolWindowFactory"/>
     <notificationGroup id="Cobalt VS Code Host" displayType="BALLOON"/>
   </extensions>
