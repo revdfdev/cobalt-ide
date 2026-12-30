@@ -31,6 +31,14 @@ internal object DebugToolLocator {
 
   fun node(paths: CobaltDebugSettings.Paths): String? = find(paths.nodePath, listOf("node"), emptyList())
 
+  /**
+   * A version manager such as Volta puts a starter on the PATH, and the starter runs Node.js as its child.
+   * A stop of the starter leaves the child running, so the debugger starts the program that this function returns.
+   * The version can depend on [workingDirectory].
+   */
+  fun realNode(node: String, workingDirectory: String): String =
+    runAndRead(listOf(node, "-p", "process.execPath"), workingDirectory) ?: node
+
   fun go(): String? = find(null, listOf("go"), listOf(Path.of("/usr/local/go/bin")))
 
   fun jsDebugServer(paths: CobaltDebugSettings.Paths): String? {
@@ -39,12 +47,24 @@ internal object DebugToolLocator {
   }
 
   /**
-   * Returns the LLDB commands that load the Rust formatters of the active rustup toolchain.
+   * Returns the LLDB commands that load the Rust formatters of the first toolchain that has them.
+   * The Rust packages of a Linux distribution can lack them, so the toolchain of rustup is the second choice.
    *
    * With them, LLDB shows the content of `Vec`, `String`, `Option` and `HashMap`. They change nothing for C or C++.
    */
-  fun rustFormatterCommands(): List<String> {
-    val rustc = find(null, listOf("rustc"), listOf(Path.of(System.getProperty("user.home"), ".cargo", "bin"))) ?: return emptyList()
+  fun rustFormatterCommands(): List<String> = rustFormatterCommands(rustCompilers())
+
+  fun rustFormatterCommands(compilers: List<String>): List<String> =
+    compilers.asSequence().map(::formatterCommands).firstOrNull { it.isNotEmpty() }.orEmpty()
+
+  private fun rustCompilers(): List<String> {
+    val names = executableNames("rustc")
+    val inPath = names.firstNotNullOfOrNull { PathEnvironmentVariableUtil.findInPath(it)?.path }
+    val inCargo = names.map { Path.of(System.getProperty("user.home"), ".cargo", "bin", it) }.firstOrNull { Files.isExecutable(it) }?.toString()
+    return listOfNotNull(inPath, inCargo).distinct()
+  }
+
+  private fun formatterCommands(rustc: String): List<String> {
     val sysroot = runAndRead(listOf(rustc, "--print", "sysroot")) ?: return emptyList()
     val etc = Path.of(sysroot).resolve("lib").resolve("rustlib").resolve("etc")
     val lookup = etc.resolve("lldb_lookup.py")
@@ -100,9 +120,9 @@ internal object DebugToolLocator {
     return runAndRead(listOf("xcrun", "-f", "lldb-dap"))?.takeIf { Files.isRegularFile(Path.of(it)) }
   }
 
-  private fun runAndRead(command: List<String>): String? {
+  private fun runAndRead(command: List<String>, workingDirectory: String? = null): String? {
     return try {
-      val output = CapturingProcessHandler(GeneralCommandLine(command)).runProcess(PROBE_TIMEOUT_MS)
+      val output = CapturingProcessHandler(GeneralCommandLine(command).withWorkDirectory(workingDirectory)).runProcess(PROBE_TIMEOUT_MS)
       if (output.isTimeout || output.exitCode != 0) null else output.stdout.trim().takeIf { it.isNotEmpty() }
     }
     catch (e: com.intellij.execution.ExecutionException) {

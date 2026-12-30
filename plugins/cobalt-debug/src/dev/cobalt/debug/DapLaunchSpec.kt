@@ -89,7 +89,8 @@ internal object DapLaunchSpecs {
         )
       }
       DebugAdapterKind.JS_DEBUG -> {
-        val node = DebugToolLocator.node(paths) ?: throw ExecutionException(CobaltDebugBundle.message("adapter.missing.node"))
+        val foundNode = DebugToolLocator.node(paths) ?: throw ExecutionException(CobaltDebugBundle.message("adapter.missing.node"))
+        val node = DebugToolLocator.realNode(foundNode, workingDirectory)
         val server = DebugToolLocator.jsDebugServer(paths)
                      ?: throw ExecutionException(CobaltDebugBundle.message("adapter.missing.jsDebug", DebugToolLocator.defaultJsDebugServer.toString()))
         val (address, transport, environment) = jsDebugAddress()

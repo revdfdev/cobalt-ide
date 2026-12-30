@@ -75,10 +75,12 @@ private typealias DapLineBreakpoint = XLineBreakpoint<DapBreakpointProperties>
  *
  * The session starts the adapter on a pooled thread, sends `initialize` and then the launch or attach request.
  * When the adapter sends `initialized`, the session sends the breakpoints and `configurationDone`.
+ * A child session of js-debug has a [parent].
  * The adapter calls [Client] on the reader thread of lsp4j, so no event handler blocks.
  */
 internal class DapDebugProcess(
   session: XDebugSession,
+  private val parent: DapDebugProcess? = null,
   private val specProvider: () -> DapLaunchSpec,
 ) : XDebugProcess(session) {
   private val handler = DapProcessHandler(onTerminate = { endSession(detach = false) }, onDetach = { endSession(detach = true) })
@@ -333,8 +335,12 @@ internal class DapDebugProcess(
     endSession(detach = false)
   }
 
-  /** Sends `disconnect` and ends the session. A launched program stops; an attached process keeps running. */
+  /**
+   * Sends `disconnect` and ends the session. A launched program stops; an attached process keeps running.
+   * js-debug stops the program only when its parent session ends, so a child session ends the parent too.
+   */
   private fun endSession(detach: Boolean) {
+    parent?.endSession(detach)
     val connection = connection
     if (connection == null || finished.get()) {
       finish(detach)
@@ -587,7 +593,7 @@ internal class DapDebugProcess(
     ApplicationManager.getApplication().invokeLater {
       try {
         val starter = object : XDebugProcessStarter() {
-          override fun start(session: XDebugSession): XDebugProcess = DapDebugProcess(session) { childSpec }
+          override fun start(session: XDebugSession): XDebugProcess = DapDebugProcess(session, this@DapDebugProcess) { childSpec }
         }
         XDebuggerManager.getInstance(project).newSessionBuilder(starter).sessionName(name).showTab(true).startSession()
       }

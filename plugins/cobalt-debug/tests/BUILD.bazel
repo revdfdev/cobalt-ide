@@ -1,0 +1,60 @@
+load("@community//build:jps_module.bzl", "jps_module")
+load("@community//build:tests-options.bzl", "jps_test")
+load("@rules_jvm//:jvm.bzl", "jvm_library")
+
+### auto-generated section `build intellij.cobalt.debug.tests` start
+jvm_library(
+    name = "tests_test_lib",
+    testonly = True,
+    srcs = glob(
+        [
+            "src/**/*.kt",
+            "src/**/*.java",
+            "src/**/*.form",
+        ],
+        allow_empty = True,
+    ),
+    associates = ["//plugins/cobalt-debug"],
+    visibility = ["//visibility:public"],
+    runtime_deps = [
+        # do not sort,
+        "//platform/main/intellij.platform.monolith.main:monolith-main",
+        "//community-resources:customization",
+    ],
+    deps = [
+        # do not sort,
+        "@lib//:kotlin-stdlib",
+        "//libraries/assertj-core",
+        "//libraries/lsp4j/debug",
+        "//libraries/lsp4j/jsonrpc",
+        "//libraries/lsp4j/jsonrpc-debug:libraries-eclipse-lsp4j-jsonrpc-debug",
+        "//libraries/junit6",
+        "//libraries/kotlinx/coroutines/core",
+        "//platform/analysis-api:analysis",
+        "//platform/core-api:core",
+        "//platform/xdebugger-api:debugger",
+        "//platform/execution",
+        "//platform/platform-api:ide",
+        "//platform/ide-core",
+        "//platform/platform-util-io:ide-util-io",
+        "//platform/projectModel-api:projectModel",
+        "//platform/testFramework",
+        "//platform/testFramework/junit5",
+    ],
+)
+### auto-generated section `build intellij.cobalt.debug.tests` end
+
+### auto-generated section `iml intellij.cobalt.debug.tests` start
+jps_module(
+    name = "intellij.cobalt.debug.tests",
+    resources = False,
+    target = "tests_test_lib",
+)
+### auto-generated section `iml intellij.cobalt.debug.tests` end
+
+### auto-generated section `test intellij.cobalt.debug.tests` start
+jps_test(
+    name = "tests_test",
+    runtime_deps = [":tests_test_lib"],
+)
+### auto-generated section `test intellij.cobalt.debug.tests` end
