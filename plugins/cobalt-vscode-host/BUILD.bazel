@@ -25,6 +25,7 @@ jvm_library(
         "//libraries/commons/compress",
         "//libraries/gson",
         "//libraries/jcef",
+        "//platform/analysis-api:analysis",
         "//platform/core-api:core",
         "//platform/core-impl",
         "//platform/core-ui",

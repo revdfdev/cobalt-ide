@@ -5,6 +5,7 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.startup.ProjectActivity
 import com.intellij.openapi.wm.ex.WelcomeScreenProjectProvider
+import dev.cobalt.vscode.exthost.ExtensionHostTrial
 import dev.cobalt.vscode.store.VsCodeExtensionStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -20,6 +21,7 @@ internal class ExtensionAutoStartActivity : ProjectActivity {
     val application = ApplicationManager.getApplication()
     if (application.isHeadlessEnvironment || application.isUnitTestMode) return
     if (!startsExtensions(project)) return
+    ExtensionHostTrial.startIfEnabled(project)
     withContext(Dispatchers.IO) {
       val service = VsCodeHostService.getInstance(project)
       for (extension in VsCodeExtensionStore.listInstalled()) {

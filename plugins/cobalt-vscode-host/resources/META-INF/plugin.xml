@@ -14,6 +14,7 @@
     <module name="intellij.libraries.commons.compress"/>
     <module name="intellij.libraries.gson"/>
     <module name="intellij.libraries.jcef"/>
+    <module name="intellij.platform.analysis"/>
     <module name="intellij.platform.core"/>
     <module name="intellij.platform.core.impl"/>
     <module name="intellij.platform.core.ui"/>
@@ -43,6 +44,12 @@
     <postStartupActivity implementation="dev.cobalt.vscode.host.ExtensionAutoStartActivity"/>
     <notificationGroup id="Cobalt VS Code Host" displayType="BALLOON"/>
   </extensions>
+
+  <actions resource-bundle="messages.CobaltVsCodeBundle">
+    <action id="dev.cobalt.vscode.RunCommand" class="dev.cobalt.vscode.exthost.RunVsCodeCommandAction">
+      <add-to-group group-id="ToolsMenu" anchor="last"/>
+    </action>
+  </actions>
 
   <resource-bundle>messages.CobaltVsCodeBundle</resource-bundle>
   <content namespace="jetbrains"/>

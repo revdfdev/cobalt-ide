@@ -22,4 +22,4 @@
 
 ## How the team works
 
-- After cobalt-debug, no new feature starts for one week. Breakages get fixed first. (project owner, 2026-12-30; where: this conversation)
+- After cobalt-debug, no new feature starts for one week. Breakages get fixed first. Exception: the trial of the VS Code extension host with a Kotlin layer. (project owner, 2026-12-30; where: `plugins/cobalt-vscode-host/src/dev/cobalt/vscode/exthost`)
