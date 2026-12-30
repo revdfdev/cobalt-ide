@@ -35,6 +35,9 @@ class ElasticsearchHttpClient : DbClient {
     val builder = HttpRequest.newBuilder(uri)
       .timeout(Duration.ofMillis(READ_TIMEOUT_MS.toLong()))
       .header("Content-Type", "application/json")
+    if (password.isNotEmpty()) {
+      requireCleartextAllowed("Elasticsearch", config.useTls, config.host)
+    }
     if (config.username.equals("ApiKey", ignoreCase = true) && password.isNotEmpty()) {
       builder.header("Authorization", "ApiKey $password")
     } else if (config.username.isNotBlank() && password.isNotEmpty()) {

@@ -95,6 +95,7 @@ class ScyllaCqlClient : DbClient {
       when (op) {
         0x02 -> Unit // READY
         0x03 -> { // AUTHENTICATE -> PLAIN SASL AUTH_RESPONSE
+          requireCleartextAllowed("ScyllaDB", config.useTls, config.host, s.inetAddress)
           val userBytes = config.username.toByteArray(StandardCharsets.UTF_8)
           val passBytes = password.toByteArray(StandardCharsets.UTF_8)
           val token = ByteArrayOutputStream(2 + userBytes.size + passBytes.size).apply {

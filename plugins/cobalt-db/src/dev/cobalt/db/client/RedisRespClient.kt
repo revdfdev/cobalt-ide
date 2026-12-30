@@ -81,6 +81,7 @@ class RedisRespClient : DbClient {
     socket.use { s ->
       val io = RespIo(BufferedInputStream(s.getInputStream()), BufferedOutputStream(s.getOutputStream()))
       if (password.isNotEmpty()) {
+        requireCleartextAllowed("Redis", config.useTls, config.host, s.inetAddress)
         val authRes = if (config.username.isNotBlank()) {
           io.command("AUTH", config.username, password)
         } else {

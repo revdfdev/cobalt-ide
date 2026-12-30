@@ -7,6 +7,7 @@
 ## Features
 
 - Cobalt has its own database plugin and uses the SQLite library of the platform. (project owner, 2026-12-30; where: `plugins/cobalt-db`)
+- Without SSL/TLS, the database plugin connects to localhost always, and to another server unless it must send the password as plain text. Then it asks for TLS. (project owner, 2026-12-30; where: `requireCleartextAllowed` in `plugins/cobalt-db/src/dev/cobalt/db/client/TlsSockets.kt`)
 - Cobalt bundles gitui. The gitui plugin has no blame and no gutter markers. (project owner, 2026-12-30; where: `plugins/cobalt-vcs`)
 - Cobalt bundles the Git plugin (Git4Idea) next to gitui until the VSIX layer is mature. Then users install a Git extension such as GitLens. The commit dialog, GitHub and GitLab plugins stay out. (project owner, 2026-12-30; where: `build/src/org/jetbrains/intellij/build/CobaltProperties.kt`)
 - Cobalt debugs Go with Delve, Rust and C/C++ with lldb-dap, C/C++ also with GDB, and Node.js with js-debug, through DAP. (project owner, 2026-12-30; where: `plugins/cobalt-debug`)

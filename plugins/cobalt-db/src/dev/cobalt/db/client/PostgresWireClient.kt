@@ -11,6 +11,7 @@ import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.charset.StandardCharsets
@@ -145,7 +146,7 @@ class PostgresWireClient : DbClient {
       output.write(startupBytes)
       output.flush()
 
-      authenticate(config.username, password, input, output)
+      authenticate(config, password, s.inetAddress, input, output)
 
       try {
         return block(input, output)
@@ -159,14 +160,24 @@ class PostgresWireClient : DbClient {
     }
   }
 
-  private fun authenticate(username: String, password: String, input: DataInputStream, output: DataOutputStream) {
+  private fun authenticate(
+    config: DbConnectionConfig,
+    password: String,
+    peer: InetAddress,
+    input: DataInputStream,
+    output: DataOutputStream,
+  ) {
+    val username = config.username
     var scram: ScramSha256Client? = null
     while (true) {
       val (type, payload) = readMessage(input)
       when (type) {
         'R' -> when (val code = readInt32(payload, 0)) {
           0 -> Unit // AuthenticationOk
-          3 -> sendPasswordMessage(output, password) // Cleartext
+          3 -> { // Cleartext
+            requireCleartextAllowed("PostgreSQL", config.useTls, config.host, peer)
+            sendPasswordMessage(output, password)
+          }
           5 -> {
             val salt = payload.copyOfRange(4, 8)
             sendPasswordMessage(output, md5Password(username, password, salt))

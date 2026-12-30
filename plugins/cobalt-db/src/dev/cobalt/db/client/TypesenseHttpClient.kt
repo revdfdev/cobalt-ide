@@ -38,6 +38,7 @@ class TypesenseHttpClient : DbClient {
       .timeout(Duration.ofMillis(READ_TIMEOUT_MS.toLong()))
       .header("Content-Type", "application/json")
     if (password.isNotEmpty()) {
+      requireCleartextAllowed("Typesense", config.useTls, config.host)
       builder.header("X-TYPESENSE-API-KEY", password)
     }
     when (method) {

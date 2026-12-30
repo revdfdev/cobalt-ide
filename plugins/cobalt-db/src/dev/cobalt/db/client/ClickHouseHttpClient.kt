@@ -50,6 +50,7 @@ class ClickHouseHttpClient : DbClient {
       reqBuilder.header("X-ClickHouse-User", config.username)
     }
     if (password.isNotEmpty()) {
+      requireCleartextAllowed("ClickHouse", config.useTls, config.host)
       reqBuilder.header("X-ClickHouse-Key", password)
     }
 
