@@ -3,29 +3,39 @@
   <name>Cobalt AI</name>
   <category>Other Tools</category>
   <description><![CDATA[
-    Right-sidebar AI panel for Cobalt hosting Claude Code (claude), Google Antigravity (agy),
-    and Codex (codex) with both interactive terminal TUI and quick prompt runner.
+    Lets each window use its own Claude and Antigravity account.
+    The accounts apply to the VSIX extensions. The Claude account also applies to new terminals.
   ]]></description>
   <vendor>Cobalt</vendor>
 
   <dependencies>
     <plugin id="org.jetbrains.plugins.terminal"/>
+    <module name="intellij.libraries.gson"/>
+    <module name="intellij.platform.analysis"/>
     <module name="intellij.platform.core"/>
     <module name="intellij.platform.core.impl"/>
     <module name="intellij.platform.core.ui"/>
+    <module name="intellij.platform.editor.ui"/>
     <module name="intellij.platform.ide"/>
     <module name="intellij.platform.ide.core"/>
-    <module name="intellij.platform.lang"/>
+    <module name="intellij.platform.ide.core.impl"/>
+    <module name="intellij.platform.projectModel"/>
     <module name="intellij.platform.terminal"/>
     <module name="intellij.platform.util.ui"/>
+    <module name="intellij.platform.welcomeScreen"/>
   </dependencies>
 
   <extensions defaultExtensionNs="com.intellij">
     <errorHandler implementation="dev.cobalt.customization.CobaltErrorReportSubmitter"/>
-    <toolWindow id="Cobalt AI"
-                anchor="right"
-                icon="AllIcons.Actions.Lightning"
-                factoryClass="dev.cobalt.ai.CobaltAiToolWindowFactory"/>
+    <notificationGroup id="Cobalt AI" displayType="STICKY_BALLOON"/>
+    <postStartupActivity implementation="dev.cobalt.ai.account.AccountQuestionActivity"/>
+    <statusBarWidgetFactory id="Cobalt.AiAccounts"
+                            implementation="dev.cobalt.ai.account.AccountStatusBarWidgetFactory"
+                            order="before Position"/>
+  </extensions>
+
+  <extensions defaultExtensionNs="org.jetbrains.plugins.terminal">
+    <shellExecOptionsCustomizer implementation="dev.cobalt.ai.account.AccountTerminalCustomizer"/>
   </extensions>
 
   <resource-bundle>messages.CobaltAiBundle</resource-bundle>
