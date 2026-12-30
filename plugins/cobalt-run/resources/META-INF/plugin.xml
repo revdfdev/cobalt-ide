@@ -3,30 +3,37 @@
   <name>Cobalt Run</name>
   <category>Build Tools</category>
   <description><![CDATA[
-    Simple 4-field Run Configuration tool window for Cobalt. Auto-detects Go, Rust, Erlang,
-    Node.js, Vite, Next.js, NestJS, Vue, Svelte, OCaml, and C/C++ projects with live command
-    preview and missing-tool install hints.
+    Run configurations for Go, Rust, Erlang, Node.js, Vite, Next.js, NestJS, Vue, Svelte, OCaml, and C/C++ projects.
+    Cobalt Run detects the project files and adds a configuration to the main toolbar.
   ]]></description>
   <vendor>Cobalt</vendor>
 
   <dependencies>
+    <module name="intellij.libraries.kotlinx.coroutines.core"/>
+    <module name="intellij.platform.analysis"/>
     <module name="intellij.platform.core"/>
     <module name="intellij.platform.core.impl"/>
     <module name="intellij.platform.core.ui"/>
+    <module name="intellij.platform.execution"/>
+    <module name="intellij.platform.execution.impl"/>
     <module name="intellij.platform.ide"/>
     <module name="intellij.platform.ide.core"/>
+    <module name="intellij.platform.ide.impl"/>
     <module name="intellij.platform.lang"/>
+    <module name="intellij.platform.lang.impl"/>
     <module name="intellij.platform.projectModel"/>
     <module name="intellij.platform.util.ui"/>
   </dependencies>
 
   <extensions defaultExtensionNs="com.intellij">
     <errorHandler implementation="dev.cobalt.customization.CobaltErrorReportSubmitter"/>
+    <configurationType implementation="dev.cobalt.run.CobaltRunConfigurationType"/>
+    <runConfigurationProducer implementation="dev.cobalt.run.CobaltRunConfigurationProducer"/>
+    <postStartupActivity implementation="dev.cobalt.run.CobaltRunStartupActivity"/>
     <toolWindow id="Cobalt Run"
                 anchor="bottom"
                 icon="AllIcons.Actions.Execute"
                 factoryClass="dev.cobalt.run.CobaltRunToolWindowFactory"/>
-    <notificationGroup id="Cobalt Run" displayType="BALLOON"/>
   </extensions>
 
   <resource-bundle>messages.CobaltRunBundle</resource-bundle>
