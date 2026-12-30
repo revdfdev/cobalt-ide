@@ -26,7 +26,8 @@ private val LOG = logger<ExtensionHostConnection>()
 private const val INITIALIZED: Byte = 1
 private const val READY: Byte = 2
 
-internal class ExtensionHostException(message: String) : Exception(message)
+/** VS Code recognizes some errors by their [name]. */
+internal class ExtensionHostException(message: String, val name: String = "Error") : Exception(message)
 
 /** Sends a call to the extension host and does not wait for the answer. Calls arrive in the order in which they are sent. */
 internal fun interface HostNotifier {
@@ -52,7 +53,7 @@ internal class ExtensionHostConnection(
   @Volatile
   private var isClosed = false
 
-  /** Runs until the extension host closes the connection. Calls [onInitialized] when the host accepts calls. */
+  /** Runs until the extension host closes the connection. Calls [onInitialized] when the host accepts calls and before the first call of the host. */
   suspend fun run(initData: JsonElement, onInitialized: suspend () -> Unit) {
     try {
       coroutineScope {
@@ -61,7 +62,7 @@ internal class ExtensionHostConnection(
         expectHandshake(input, READY)
         sendData(initData.toString().toByteArray())
         expectHandshake(input, INITIALIZED)
-        val starter = launch { onInitialized() }
+        val starter = launch(start = CoroutineStart.UNDISPATCHED) { onInitialized() }
         while (true) {
           val data = readData(input) ?: break
           receive(this, RpcMessage.decode(data))
@@ -86,18 +87,25 @@ internal class ExtensionHostConnection(
     pendingCalls.values.forEach { it.completeExceptionally(error) }
   }
 
-  override fun notify(proxy: String, method: String, vararg arguments: JsonElement) {
-    sendMessage(RpcMessage.Request(lastRequestId.incrementAndGet(), proxyIds.id(proxy), method, arguments.map(RpcValue::Json)))
+  override fun notify(proxy: String, method: String, vararg arguments: JsonElement) = notifyValues(proxy, method, arguments.map(RpcValue::Json))
+
+  fun notifyValues(proxy: String, method: String, arguments: List<RpcValue>) {
+    sendMessage(RpcMessage.Request(lastRequestId.incrementAndGet(), proxyIds.id(proxy), method, arguments))
   }
 
-  suspend fun call(proxy: String, method: String, vararg arguments: JsonElement): RpcValue {
+  /** The extension host gives a method with a cancellation token such a token only if [isCancellable] is set. */
+  suspend fun call(proxy: String, method: String, vararg arguments: JsonElement, isCancellable: Boolean = false): RpcValue {
     val requestId = lastRequestId.incrementAndGet()
     val answer = CompletableDeferred<RpcValue>()
     pendingCalls[requestId] = answer
     try {
       if (isClosed) throw ExtensionHostException("The extension host stopped")
-      sendMessage(RpcMessage.Request(requestId, proxyIds.id(proxy), method, arguments.map(RpcValue::Json)))
+      sendMessage(RpcMessage.Request(requestId, proxyIds.id(proxy), method, arguments.map(RpcValue::Json), isCancellable))
       return answer.await()
+    }
+    catch (e: CancellationException) {
+      if (isCancellable) sendMessage(RpcMessage.Cancel(requestId))
+      throw e
     }
     finally {
       pendingCalls.remove(requestId)
@@ -141,10 +149,10 @@ internal class ExtensionHostConnection(
     when (message) {
       is RpcMessage.Request -> {
         sendMessage(RpcMessage.Acknowledged(message.requestId))
-        val job = scope.launch(start = CoroutineStart.LAZY) { sendMessage(answer(message)) }
+        // The handler runs here until it waits for the first time, so the handlers start in the order of the calls.
+        val job = scope.launch(start = CoroutineStart.UNDISPATCHED) { sendMessage(answer(message)) }
         runningHandlers[message.requestId] = job
         job.invokeOnCompletion { runningHandlers.remove(message.requestId) }
-        job.start()
       }
       is RpcMessage.Reply -> pendingCalls.remove(message.requestId)?.complete(message.value)
       is RpcMessage.Failure -> {
@@ -169,7 +177,7 @@ internal class ExtensionHostConnection(
   catch (e: Exception) {
     rethrowControlFlowException(e)
     if (e !is ExtensionHostException) LOG.warn("The call ${request.method} of the extension host failed", e)
-    RpcMessage.Failure(request.requestId, errorJson("Error", e.message ?: e.javaClass.simpleName))
+    RpcMessage.Failure(request.requestId, errorJson((e as? ExtensionHostException)?.name ?: "Error", e.message ?: e.javaClass.simpleName))
   }
 
   private fun errorText(error: JsonElement?): String? =

@@ -1,10 +1,10 @@
 <idea-plugin>
   <id>dev.cobalt.vscode.host</id>
-  <name>OSS AI Host</name>
+  <name>VSIX Extensions</name>
   <category>Tools</category>
   <description><![CDATA[
-    Open VSX / .vsix extension host for Cobalt powered by Bun (or Node fallback) over
-    JSON-RPC, with one tool window to manage the extensions and one to show their webviews inside JCEF, alongside JetBrains' plugin system.
+    Runs the extensions of VS Code (.vsix) in the open-source extension host of VS Code.
+    One tool window installs and manages them, and the Secondary Side Bar shows their views.
   ]]></description>
   <vendor>Cobalt</vendor>
 
@@ -14,6 +14,7 @@
     <module name="intellij.libraries.commons.compress"/>
     <module name="intellij.libraries.gson"/>
     <module name="intellij.libraries.jcef"/>
+    <module name="intellij.libraries.jediterm.core"/>
     <module name="intellij.platform.analysis"/>
     <module name="intellij.platform.core"/>
     <module name="intellij.platform.core.impl"/>
@@ -23,10 +24,14 @@
     <module name="intellij.platform.ide"/>
     <module name="intellij.platform.ide.core"/>
     <module name="intellij.platform.ide.impl"/>
+    <module name="intellij.platform.ide.progress"/>
     <module name="intellij.platform.lang"/>
+    <module name="intellij.platform.lang.impl"/>
     <module name="intellij.platform.projectModel"/>
     <module name="intellij.platform.terminal"/>
     <module name="intellij.platform.ui.jcef"/>
+    <module name="intellij.platform.util.coroutines"/>
+    <module name="intellij.platform.util.progress"/>
     <module name="intellij.platform.util.ui"/>
     <module name="intellij.platform.welcomeScreen"/>
   </dependencies>
@@ -37,19 +42,14 @@
                 anchor="right"
                 icon="/icons/vsixExtensions.svg"
                 factoryClass="dev.cobalt.vscode.ui.VsCodeExtensionsToolWindowFactory"/>
-    <toolWindow id="OSS AI Host"
+    <toolWindow id="Secondary Side Bar"
                 anchor="right"
                 icon="/icons/aiHost.svg"
-                factoryClass="dev.cobalt.vscode.ui.VsCodeHostToolWindowFactory"/>
+                factoryClass="dev.cobalt.vscode.ui.SecondarySideBarFactory"/>
+    <fileEditorProvider implementation="dev.cobalt.vscode.ui.WebviewPanelEditorProvider"/>
     <postStartupActivity implementation="dev.cobalt.vscode.host.ExtensionAutoStartActivity"/>
     <notificationGroup id="Cobalt VS Code Host" displayType="BALLOON"/>
   </extensions>
-
-  <actions resource-bundle="messages.CobaltVsCodeBundle">
-    <action id="dev.cobalt.vscode.RunCommand" class="dev.cobalt.vscode.exthost.RunVsCodeCommandAction">
-      <add-to-group group-id="ToolsMenu" anchor="last"/>
-    </action>
-  </actions>
 
   <resource-bundle>messages.CobaltVsCodeBundle</resource-bundle>
   <content namespace="jetbrains"/>

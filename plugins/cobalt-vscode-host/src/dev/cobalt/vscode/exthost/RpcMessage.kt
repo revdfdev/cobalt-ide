@@ -42,6 +42,9 @@ internal sealed interface RpcValue {
   class JsonWithBuffers(val element: JsonElement, val buffers: List<ByteArray>) : RpcValue
 }
 
+/** The text that stands for the buffer [index] in a [RpcValue.JsonWithBuffers]. */
+internal fun bufferReference(index: Int): JsonObject = JsonObject().apply { addProperty(BUFFER_REFERENCE, index) }
+
 /** The JSON of a value. Buffers do not have one, so their references stay in it. */
 internal fun RpcValue?.json(): JsonElement = when (this) {
   is RpcValue.Json -> element

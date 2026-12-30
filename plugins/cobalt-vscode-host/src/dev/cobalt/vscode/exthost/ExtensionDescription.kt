@@ -11,22 +11,36 @@ import com.intellij.openapi.diagnostic.logger
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.ConcurrentHashMap
 
 private val LOG = logger<ExtensionDescription>()
 
-internal data class ExtensionCommand(val id: String, val title: String)
+/** [icon] is the name of an icon of VS Code, for example `add`. */
+internal data class ExtensionCommand(val id: String, val title: String, val shortTitle: String = title, val icon: String? = null, val enablement: WhenClause = WhenClause.parse(null))
 
 /** One extension as the extension host needs it: the `package.json` plus its place and identifier. */
-internal class ExtensionDescription private constructor(val id: String, private val manifest: JsonObject, private val folder: Path) {
+internal class ExtensionDescription private constructor(val id: String, private val manifest: JsonObject, val folder: Path) {
   private val contributions = manifest.objectAt("contributes") ?: JsonObject()
 
   val commands: List<ExtensionCommand> = contributions.objects("commands").mapNotNull { command ->
     val commandId = command.string("command") ?: return@mapNotNull null
     val title = command.string("title") ?: commandId
-    ExtensionCommand(commandId, command.string("category")?.let { "$it: $title" } ?: title)
+    ExtensionCommand(commandId, command.string("category")?.let { "$it: $title" } ?: title, title, iconName(command.string("icon")), WhenClause.parse(command.string("enablement")))
   }
 
+  val displayName: String = manifest.string("displayName") ?: id
+  val hasCode: Boolean = manifest.string("main") != null
   val languages: List<JsonObject> = contributions.objects("languages")
+  val sideBarViews: List<ContributedView> = sideBarViews(contributions)
+  val hasSecondarySideBar: Boolean = contributions.objectAt("viewsContainers")?.objects("secondarySidebar").orEmpty().isNotEmpty()
+
+  private val submenus = contributions.objects("submenus").associate { it.string("id") to Submenu(it.string("label").orEmpty(), iconName(it.string("icon"))) }
+  private val menus = ConcurrentHashMap<String, List<MenuEntry>>()
+  private val commandsById = commands.associateBy { it.id }
+
+  fun menu(id: String): List<MenuEntry> = menus.computeIfAbsent(id) { menuEntries(contributions, it) }
+  fun submenu(id: String): Submenu? = submenus[id]
+  fun command(id: String): ExtensionCommand? = commandsById[id]
 
   fun identifier(): JsonObject = JsonObject().apply {
     addProperty("value", id)
@@ -45,7 +59,7 @@ internal class ExtensionDescription private constructor(val id: String, private 
 
   /** VS Code adds an event for each command and view, so the manifest does not name them. */
   fun activationEvents(): List<String> {
-    if (manifest.string("main") == null) return emptyList()
+    if (!hasCode) return emptyList()
     val declared = (manifest.get("activationEvents") as? JsonArray)?.mapNotNull { it.takeIf(JsonElement::isJsonPrimitive)?.asString }.orEmpty()
     val views = contributions.objectAt("views")?.entrySet().orEmpty().flatMap { (_, views) -> views.objects() }.mapNotNull { it.string("id") }
     val implied = commands.map { "onCommand:${it.id}" } + views.map { "onView:$it" } + languages.mapNotNull { it.string("id") }.map { "onLanguage:$it" }
@@ -92,9 +106,6 @@ internal class ExtensionDescription private constructor(val id: String, private 
       }
     }
 
-    fun readAll(parent: Path): List<ExtensionDescription> =
-      Files.list(parent).use { folders -> folders.sorted().toList() }.mapNotNull(::read)
-
     private fun readObject(file: Path): JsonObject? = JsonParser.parseString(Files.readString(file)) as? JsonObject
 
     /** The manifest can hold a `%key%` instead of a text. */
@@ -112,6 +123,9 @@ internal class ExtensionDescription private constructor(val id: String, private 
     }
   }
 }
+
+/** Reads the name from a text such as `$(add)`. */
+private fun iconName(text: String?): String? = text?.takeIf { it.startsWith("$(") && it.endsWith(")") }?.substring(2)?.dropLast(1)
 
 internal fun JsonObject.string(key: String): String? = get(key)?.takeIf { it.isJsonPrimitive }?.asString
 

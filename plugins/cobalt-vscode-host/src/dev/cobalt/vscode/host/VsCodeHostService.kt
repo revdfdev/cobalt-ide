@@ -1,37 +1,76 @@
 package dev.cobalt.vscode.host
 
+import com.google.gson.JsonElement
+import com.google.gson.JsonPrimitive
+import com.intellij.execution.ExecutionException
+import com.intellij.ide.ui.LafManagerListener
+import com.intellij.notification.NotificationGroupManager
+import com.intellij.notification.NotificationType
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.components.serviceIfCreated
+import com.intellij.openapi.diagnostic.logger
+import com.intellij.openapi.progress.runBlockingMaybeCancellable
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectManager
+import com.intellij.openapi.project.guessProjectDir
+import com.intellij.openapi.util.NlsSafe
+import com.intellij.openapi.util.text.StringUtil
+import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.impl.local.LocalFileSystemImpl
 import com.intellij.openapi.wm.ToolWindowManager
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
+import com.intellij.util.concurrency.annotations.RequiresEdt
+import dev.cobalt.ai.account.AccountEnvironment
 import dev.cobalt.ai.account.AiProvider
 import dev.cobalt.ai.account.WindowAccountListener
 import dev.cobalt.vscode.CobaltVsCodeBundle
+import dev.cobalt.vscode.exthost.ContributedView
+import dev.cobalt.vscode.exthost.ExtensionCommand
+import dev.cobalt.vscode.exthost.ExtensionData
+import dev.cobalt.vscode.exthost.ExtensionDescription
+import dev.cobalt.vscode.exthost.ExtensionHostException
+import dev.cobalt.vscode.exthost.ExtensionHostSession
+import dev.cobalt.vscode.exthost.HostWindow
+import dev.cobalt.vscode.exthost.SessionListener
 import dev.cobalt.vscode.store.InstalledVsCodeExtension
+import dev.cobalt.vscode.ui.WebviewPage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
+import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
 import javax.swing.SwingUtilities
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
-private const val HOST_TOOL_WINDOW_ID = "OSS AI Host"
+internal const val SIDE_BAR_ID = "Secondary Side Bar"
 private const val MAX_KEPT_LOG_LINES = 1_000
+private const val REFRESH_INTERVAL_SECONDS = 2
+private const val STOP_TIMEOUT_MS = 10_000L
+private val LOG = logger<VsCodeHostService>()
 
 /** Other extensions can start Claude Code too, so they get the Claude account. */
 internal fun accountProvider(extensionId: String): AiProvider =
   if (extensionId.equals("google.google-antigravity", ignoreCase = true)) AiProvider.ANTIGRAVITY else AiProvider.CLAUDE
 
-/** Two extensions can use the same [viewId]. */
-internal data class WebviewId(val extensionId: String, val viewId: String)
+/** One tab of the side bar. Two extensions can use the same view ID. */
+internal data class SideBarTab(val extensionId: String, val view: ContributedView, val title: @NlsSafe String)
 
-internal interface WebviewContainer {
-  fun showWebview(id: WebviewId, title: String, html: String)
-  fun selectWebview(id: WebviewId)
-  fun closeWebview(id: WebviewId)
-  fun closeWebviews(extensionId: String)
-  fun postMessage(id: WebviewId, messageJson: String)
+/** The panel of the side bar. It exists after the user opened the side bar for the first time. */
+internal interface SideBar {
+  fun update()
+  fun select(extensionId: String, viewId: String, takesFocus: Boolean)
+  fun closePage(extensionId: String)
 }
 
 internal interface HostListener {
@@ -48,15 +87,11 @@ internal sealed interface HostState {
 
 /**
  * Runs the extensions of one window. Each extension has its own process.
- * Connects the tool window that manages the extensions with the one that shows their views. Use the listeners and the state only on the EDT.
+ * Connects the tool window that manages the extensions with the side bar that shows their views. Use the listeners and the state only on the EDT.
  */
 @Service(Service.Level.PROJECT)
-internal class VsCodeHostService(private val project: Project) : Disposable {
-  private data class Page(val title: String, val html: String)
-
+internal class VsCodeHostService(private val project: Project, private val scope: CoroutineScope) : Disposable {
   private val hosts = ConcurrentHashMap<String, ExtensionHost>()
-  /** The pages of the extensions that started before the user opened the tool window. A browser needs much memory, so it waits. */
-  private val waitingPages = LinkedHashMap<WebviewId, Page>()
   private val keptLog = ArrayDeque<String>()
   private var isDisposed = false
 
@@ -67,74 +102,106 @@ internal class VsCodeHostService(private val project: Project) : Disposable {
       if (value != null) keptLog.forEach(value::logged)
     }
 
-  var webviewContainer: WebviewContainer? = null
-    set(value) {
-      field = value
-      if (value == null) return
-      val pages = waitingPages.toMap()
-      waitingPages.clear()
-      for ((id, page) in pages) value.showWebview(id, page.title, page.html)
-    }
+  var sideBar: SideBar? = null
 
   init {
-    ApplicationManager.getApplication().messageBus.connect(this).subscribe(WindowAccountListener.TOPIC, WindowAccountListener { changedProject, provider, isDifferent ->
+    val connection = ApplicationManager.getApplication().messageBus.connect(this)
+    connection.subscribe(WindowAccountListener.TOPIC, WindowAccountListener { changedProject, provider, isDifferent ->
       if (changedProject == project && isDifferent) restartWithNewAccount(provider)
     })
+    connection.subscribe(LafManagerListener.TOPIC, LafManagerListener { hosts.values.forEach { it.session?.themeChanged() } })
+    scope.launch { showChangedFiles() }
+  }
+
+  /**
+   * The IDE looks for files that another program changed only when it is idle or gets the focus.
+   * The programs of an extension change files while the user works in the window. The file watcher knows these files, so a refresh is cheap.
+   */
+  private suspend fun showChangedFiles() {
+    while (true) {
+      delay(REFRESH_INTERVAL_SECONDS.seconds)
+      if (hosts.values.none { it.session != null }) continue
+      val watcher = (LocalFileSystem.getInstance() as? LocalFileSystemImpl)?.fileWatcher ?: return
+      if (watcher.isOperational) project.guessProjectDir()?.refresh(true, true)
+    }
   }
 
   private fun restartWithNewAccount(provider: AiProvider) {
-    for (host in hosts.values) {
-      if (accountProvider(host.extensionId) != provider) continue
-      ApplicationManager.getApplication().executeOnPooledThread { host.restart() }
-    }
+    hosts.values.filter { accountProvider(it.extensionId) == provider }.forEach(ExtensionHost::restart)
   }
 
   fun state(extensionId: String): HostState = hosts[extensionId]?.state ?: HostState.Stopped
 
-  @RequiresBackgroundThread
   fun start(extension: InstalledVsCodeExtension) {
     StoppedExtensions.getInstance(project).setStopped(extension.id, false)
-    host(extension.id)?.start(extension, opensToolWindow = true)
+    host(extension.id)?.start(extension, opensSideBar = true)
   }
 
-  /** Does nothing for an extension that the user stopped or already started. The tool window stays closed. */
-  @RequiresBackgroundThread
+  /** Does nothing for an extension that the user stopped or already started. The side bar stays closed. */
   fun startWithProject(extension: InstalledVsCodeExtension) {
     host(extension.id)?.startWithProject(extension)
   }
 
   /** The extension also stays stopped when the project opens again. */
-  @RequiresBackgroundThread
   fun stop(extensionId: String) {
     StoppedExtensions.getInstance(project).setStopped(extensionId, true)
     hosts[extensionId]?.stop()
+  }
+
+  /** The user can start an extension again from its tab. */
+  fun restart(extensionId: String) {
+    hosts[extensionId]?.restart()
   }
 
   @Synchronized
   private fun host(extensionId: String): ExtensionHost? =
     if (isDisposed) null else hosts.computeIfAbsent(extensionId, ::ExtensionHost)
 
-  /** Returns `null` if the extension does not run. */
-  fun publishPage(id: WebviewId, html: String): String? = hosts[id.extensionId]?.runner?.publishPage(id.viewId, html)
+  /** The views of all extensions that run. As in VS Code, the extensions that are made for this side bar come first. */
+  fun tabs(): List<SideBarTab> = hosts.values.mapNotNull { host -> host.description?.let { host to it } }
+    .sortedWith(compareBy({ (_, description) -> !description.hasSecondarySideBar }, { (_, description) -> description.displayName.lowercase() }))
+    .flatMap { (host, description) ->
+      val views = description.sideBarViews.filter { view -> view.isAvailable { host.session?.contextKeys?.get(it) } }
+      views.map { view -> SideBarTab(host.extensionId, view, if (views.count { it.containerId == view.containerId } == 1) view.containerTitle else view.name) }
+    }
 
-  fun sendWebviewMessage(id: WebviewId, messageJson: String) {
-    hosts[id.extensionId]?.runner?.sendWebviewMessage(id.viewId, messageJson)
+  /** Returns `null` while the extension does not run. */
+  @RequiresEdt
+  fun viewPage(tab: SideBarTab): WebviewPage? = hosts[tab.extensionId]?.session?.viewPage(tab.view)
+
+  @RequiresEdt
+  fun setViewVisible(tab: SideBarTab, isVisible: Boolean) {
+    hosts[tab.extensionId]?.session?.setViewVisible(tab.view.id, isVisible)
   }
 
-  private fun showPage(id: WebviewId, page: Page, opensToolWindow: Boolean, isSelected: Boolean) {
-    val toolWindow = ToolWindowManager.getInstance(project).getToolWindow(HOST_TOOL_WINDOW_ID) ?: return
-    // The content manager creates the container when the user did not open the tool window yet.
-    if (opensToolWindow) toolWindow.contentManager
-    val container = webviewContainer
-    if (container == null) waitingPages[id] = page else container.showWebview(id, page.title, page.html)
-    if (isSelected) container?.selectWebview(id)
-    if (opensToolWindow) toolWindow.show()
+  fun description(extensionId: String): ExtensionDescription? = hosts[extensionId]?.description
+
+  /** Reads a value for a `when` clause of a menu in the title of the [tab]. */
+  fun context(tab: SideBarTab, key: String): JsonElement? =
+    if (key == "view") JsonPrimitive(tab.view.id) else hosts[tab.extensionId]?.session?.contextKeys?.get(key)
+
+  fun runCommand(extensionId: String, command: ExtensionCommand) {
+    val session = hosts[extensionId]?.session ?: return
+    scope.launch {
+      try {
+        session.runCommand(command.id)
+      }
+      catch (e: ExtensionHostException) {
+        val text = CobaltVsCodeBundle.message("vscode.command.failed", command.title, StringUtil.escapeXmlEntities(e.message.orEmpty()))
+        NotificationGroupManager.getInstance().getNotificationGroup("Cobalt VS Code Host").createNotification(text, NotificationType.ERROR).notify(project)
+      }
+    }
   }
 
-  private fun closeWebviews(extensionId: String) {
-    waitingPages.keys.removeAll { it.extensionId == extensionId }
-    webviewContainer?.closeWebviews(extensionId)
+  private fun showView(extensionId: String, viewId: String, takesFocus: Boolean) {
+    val toolWindow = toolWindow() ?: return
+    // The content manager creates the side bar when the user did not open it yet.
+    toolWindow.contentManager
+    sideBar?.select(extensionId, viewId, takesFocus)
+    if (takesFocus) toolWindow.activate(null) else toolWindow.show()
   }
+
+  private fun toolWindow() = ToolWindowManager.getInstance(project).getToolWindow(SIDE_BAR_ID)
 
   private fun keepLog(line: String) {
     keptLog.addLast(line)
@@ -151,104 +218,151 @@ internal class VsCodeHostService(private val project: Project) : Disposable {
   @Synchronized
   override fun dispose() {
     isDisposed = true
-    hosts.values.forEach { it.runner.dispose() }
   }
 
   /** Runs one extension. The lock keeps a start and a stop in the order of the calls. */
-  private inner class ExtensionHost(val extensionId: String) : VsCodeHostRunner.Listener {
-    val runner = VsCodeHostRunner(project, this)
-
+  private inner class ExtensionHost(val extensionId: String) : SessionListener, HostWindow {
     var state: HostState = HostState.Stopped
       private set(value) {
         field = value
         hostListener?.stateChanged(extensionId, value)
+        sideBar?.update()
       }
 
+    /** Set from the start to the stop, also after a failed start, so the tab can show the error. */
     @Volatile
+    var description: ExtensionDescription? = null
+      private set
+    @Volatile
+    var session: ExtensionHostSession? = null
+      private set
+
     private var startedExtension: InstalledVsCodeExtension? = null
+    private var job: Job? = null
+    /** The first view comes to the front only when the user starts the extension. */
     @Volatile
-    private var opensToolWindow = false
-    /** The first page after a start by the user comes to the front. Later pages must not hide the tab that the user reads. */
-    @Volatile
-    private var selectsNextPage = false
+    private var opensSideBar = false
 
     @Synchronized
-    fun start(extension: InstalledVsCodeExtension, opensToolWindow: Boolean) {
+    fun start(extension: InstalledVsCodeExtension, opensSideBar: Boolean) {
       startedExtension = extension
-      this.opensToolWindow = opensToolWindow
-      selectsNextPage = opensToolWindow
-      onEdt {
-        closeWebviews(extensionId)
-        state = HostState.Starting
+      this.opensSideBar = opensSideBar
+      val previousJob = job
+      previousJob?.cancel()
+      job = scope.launch {
+        previousJob?.join()
+        run(extension)
       }
+    }
+
+    private suspend fun run(extension: InstalledVsCodeExtension) {
+      onEdt { state = HostState.Starting }
       try {
-        runner.start(extension)
+        val newDescription = withContext(Dispatchers.IO) { ExtensionDescription.read(extension.rootDir) }
+        if (newDescription == null || !newDescription.hasCode) throw ExtensionHostException(CobaltVsCodeBundle.message("vscode.error.no.code"))
+        onEdt {
+          description = newDescription
+          openFirstView()
+        }
+        val hostHome = HostRuntime.getInstance().home(project)
+        val environment = withContext(Dispatchers.IO) { AccountEnvironment.forWindow(project, accountProvider(extension.id)) }
+        val dataFolder = ExtensionData.Folder(Path.of(System.getProperty("user.home"), ".cobalt", "vscode-storage"), project.basePath ?: extension.rootDir.toString())
+        val newSession = ExtensionHostSession(project, hostHome, newDescription, dataFolder, environment, this, this)
+        session = newSession
+        newSession.run()
+        ended()
       }
-      catch (e: Exception) {
-        activationFailed(extensionId, e.message ?: e.javaClass.simpleName)
+      catch (e: TimeoutCancellationException) {
+        LOG.warn("The extension host of ${extension.id} did not connect in time", e)
+        activationFailed(CobaltVsCodeBundle.message("vscode.error.no.connection"))
       }
+      catch (e: CancellationException) {
+        // The caller already set the state: the user stopped the extension, or it starts again and keeps its tab.
+        throw e
+      }
+      catch (e: IOException) {
+        LOG.warn("The extension host of ${extension.id} failed", e)
+        activationFailed(e.message ?: e.javaClass.simpleName)
+      }
+      catch (e: ExecutionException) {
+        activationFailed(e.message ?: e.javaClass.simpleName)
+      }
+      catch (e: ExtensionHostException) {
+        activationFailed(e.message.orEmpty())
+      }
+      finally {
+        session = null
+        onEdt { sideBar?.closePage(extensionId) }
+      }
+    }
+
+    private fun ended() {
+      onEdt {
+        if (state is HostState.Failed) return@onEdt
+        description = null
+        state = HostState.Stopped
+      }
+    }
+
+    private fun openFirstView() {
+      sideBar?.update()
+      if (!opensSideBar) return
+      opensSideBar = false
+      tabs().find { it.extensionId == extensionId }?.let { showView(extensionId, it.view.id, takesFocus = true) }
     }
 
     @Synchronized
     fun startWithProject(extension: InstalledVsCodeExtension) {
-      if (startedExtension == null && StoppedExtensions.getInstance(project).startsWithProject(extension)) start(extension, opensToolWindow = false)
+      if (startedExtension == null && StoppedExtensions.getInstance(project).startsWithProject(extension)) start(extension, opensSideBar = false)
     }
 
     @Synchronized
     fun restart() {
-      startedExtension?.let { start(it, opensToolWindow) }
+      startedExtension?.let { start(it, opensSideBar = false) }
     }
 
-    /** Returns `true` if the extension ran. */
-    @Synchronized
-    fun stop(waitsForExit: Boolean = false): Boolean {
-      val isStarted = startedExtension != null
-      startedExtension = null
-      runner.stop(waitsForExit)
+    /** Returns `true` if the user started the extension or it started with the project. */
+    fun stop(): Boolean {
+      val isStarted = synchronized(this) {
+        job?.cancel()
+        val isStarted = startedExtension != null
+        startedExtension = null
+        isStarted
+      }
       onEdt {
-        closeWebviews(extensionId)
+        description = null
         state = HostState.Stopped
       }
       return isStarted
     }
 
+    suspend fun waitForExit() {
+      if (withTimeoutOrNull(STOP_TIMEOUT_MS.milliseconds) { job?.join() } == null) LOG.warn("The extension host of $extensionId did not stop in time")
+    }
+
     override fun log(line: String) {
-      val name = startedExtension?.displayName ?: extensionId
+      val name = description?.displayName ?: extensionId
       onEdt { keepLog("[$name] $line") }
     }
 
-    override fun activated(extensionId: String, milliseconds: Long): Unit = onEdt { state = HostState.Active(milliseconds) }
+    override fun started(milliseconds: Long) = onEdt {
+      if (state == HostState.Starting) state = HostState.Active(milliseconds)
+    }
 
-    override fun activationFailed(extensionId: String, reason: String) {
-      startedExtension = null
+    override fun activationFailed(reason: String) {
       onEdt { state = HostState.Failed(reason) }
+      synchronized(this) { if (session != null) job?.cancel() }
     }
 
-    override fun exited(exitCode: Int) {
-      log(CobaltVsCodeBundle.message("vscode.status.exited", exitCode))
-      startedExtension = null
-      onEdt {
-        closeWebviews(extensionId)
-        if (state !is HostState.Failed) state = HostState.Stopped
-      }
-    }
+    /** The tabs and the buttons of the side bar depend on these values. */
+    override fun contextChanged() = onEdt { sideBar?.update() }
 
-    override fun webviewHtml(viewId: String, title: String, html: String) {
-      val opensToolWindow = opensToolWindow
-      val isSelected = selectsNextPage
-      selectsNextPage = false
-      onEdt { showPage(WebviewId(extensionId, viewId), Page(title, html), opensToolWindow, isSelected) }
-    }
-
-    override fun webviewShow(viewId: String): Unit = onEdt { webviewContainer?.selectWebview(WebviewId(extensionId, viewId)) }
-
-    override fun webviewDispose(viewId: String): Unit = onEdt {
-      waitingPages.remove(WebviewId(extensionId, viewId))
-      webviewContainer?.closeWebview(WebviewId(extensionId, viewId))
-    }
-
-    override fun webviewPostMessage(viewId: String, messageJson: String): Unit =
-      onEdt { webviewContainer?.postMessage(WebviewId(extensionId, viewId), messageJson) }
+    override fun showView(viewId: String, takesFocus: Boolean) = onEdt { showView(extensionId, viewId, takesFocus) }
+    override fun showSideBar() = onEdt { toolWindow()?.activate(null) }
+    override fun hideSideBar() = onEdt { toolWindow()?.hide() }
+    override fun toggleSideBar() = onEdt { toolWindow()?.let { if (it.isVisible) it.hide() else it.activate(null) } }
+    override fun maximizeSideBar() = onEdt { toolWindow()?.let { ToolWindowManager.getInstance(project).setMaximized(it, true) } }
+    override fun restartExtension() = restart()
   }
 
   companion object {
@@ -259,10 +373,12 @@ internal class VsCodeHostService(private val project: Project) : Disposable {
      * Returns the windows in which it ran.
      */
     @RequiresBackgroundThread
-    fun stopInAllWindows(extensionId: String): List<VsCodeHostService> =
-      ProjectManager.getInstance().openProjects
-        .mapNotNull { it.serviceIfCreated<VsCodeHostService>() }
-        .filter { it.hosts[extensionId]?.stop(waitsForExit = true) == true }
+    fun stopInAllWindows(extensionId: String): List<VsCodeHostService> {
+      val services = ProjectManager.getInstance().openProjects.mapNotNull { it.serviceIfCreated<VsCodeHostService>() }
+        .filter { it.hosts[extensionId]?.stop() == true }
+      runBlockingMaybeCancellable { services.forEach { it.hosts[extensionId]?.waitForExit() } }
+      return services
+    }
 
     /**
      * Starts the installed extension in all open projects, and again in the windows where it ran.

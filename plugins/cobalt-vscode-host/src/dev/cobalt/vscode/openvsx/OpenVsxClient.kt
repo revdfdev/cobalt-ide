@@ -100,20 +100,6 @@ object OpenVsxClient {
     return hash
   }
 
-  private fun sha256Hex(file: Path, indicator: ProgressIndicator): String {
-    val digest = MessageDigest.getInstance("SHA-256")
-    Files.newInputStream(file).use { input ->
-      val buffer = ByteArray(64 * 1024)
-      while (true) {
-        indicator.checkCanceled()
-        val count = input.read(buffer)
-        if (count < 0) break
-        digest.update(buffer, 0, count)
-      }
-    }
-    return HexFormat.of().formatHex(digest.digest())
-  }
-
   private fun readIfExists(url: String, indicator: ProgressIndicator): String? = try {
     request(url).readString(indicator)
   }
@@ -134,4 +120,18 @@ object OpenVsxClient {
   private fun JsonObject.files(): JsonObject? = get("files") as? JsonObject
 
   private fun JsonObject.string(key: String): String? = get(key)?.takeIf(JsonElement::isJsonPrimitive)?.asString
+}
+
+internal fun sha256Hex(file: Path, indicator: ProgressIndicator): String {
+  val digest = MessageDigest.getInstance("SHA-256")
+  Files.newInputStream(file).use { input ->
+    val buffer = ByteArray(64 * 1024)
+    while (true) {
+      indicator.checkCanceled()
+      val count = input.read(buffer)
+      if (count < 0) break
+      digest.update(buffer, 0, count)
+    }
+  }
+  return HexFormat.of().formatHex(digest.digest())
 }

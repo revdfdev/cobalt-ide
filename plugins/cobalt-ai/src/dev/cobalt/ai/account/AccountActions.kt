@@ -39,7 +39,7 @@ private val LOG = logger<AccountManager>()
 internal const val NOTIFICATION_GROUP = "Cobalt AI"
 private const val CLAUDE_PATH_PROPERTY = "cobalt.ai.claude.path"
 
-/** Longer than the time after which the OSS AI Host ends an extension that does not stop. */
+/** Longer than the time after which the side bar ends an extension that does not stop. */
 private val EXTENSION_STOP_TIME = 10.seconds
 
 /** The menu that shows the accounts of the window and lets the user change them. */

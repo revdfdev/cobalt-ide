@@ -56,8 +56,8 @@ Platform engineers do not live in one language, one repo, or one database. In a 
 | Capability | Status | What you get |
 |---|---|---|
 | **Polyglot Languages + LSP** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Native lexer/parser/highlighting + LSP **semantic tokens** for Go, Rust, Erlang, OCaml, C/C++, and full Web/Node, plus upstream Java/Kotlin. |
-| **AI Accounts per Window** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Each window can use its own **Claude** and **Antigravity** account in the OSS AI Host. The status bar shows and switches the accounts. |
-| **OSS AI Host (Open VSX)** | ![Beta](https://img.shields.io/badge/status-beta-f97316) | Search and install Open VSX / local `.vsix` extensions. Runs on **Bun** (Node fallback) over JSON-RPC with JCEF webviews and a tokenized `127.0.0.1` asset server. |
+| **AI Accounts per Window** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Each window can use its own **Claude** and **Antigravity** account in the side bar. The status bar shows and switches the accounts. |
+| **VS Code Extensions (Open VSX)** | ![Beta](https://img.shields.io/badge/status-beta-f97316) | Search and install Open VSX / local `.vsix` extensions. They run in the open source extension host of VS Code, and a Kotlin layer connects them to the IDE. The **Secondary Side Bar** shows them as tabs, as in VS Code. |
 | **Cobalt DB (9 Engines)** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Explorer tree, data tabs and query consoles in the editor, MongoDB document editing, SQL table editing, create and drop, built-in database shells, history, saved queries, CSV/JSON export, and OS keychain passwords. |
 | **Cobalt Workspace** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | VS Code-style multi-folder `.cobalt-workspace` projects. Add/remove folders from anywhere without deleting files or polluting attached repos. **New Window** opens a welcome page with the recent projects next to the open windows. |
 | **Cobalt Git (`gitui`)** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Opens `gitui` in the embedded terminal for every workspace repo. The bundled Git plugin stays for users who prefer a UI. The GitHub and GitLab plugins are not bundled. |
@@ -111,10 +111,13 @@ Every engine runs in pure Kotlin (plus bundled SQLite JDBC), stores passwords ex
 
 ---
 
-## AI & Open VSX Host
+## VS Code Extensions
 
 - **`VSIX Extensions` (right sidebar):** searches and installs extensions from **[Open VSX Registry](https://open-vsx.org)** or from local `.vsix` files. It shows the progress, continues a download that stops, and has Zip Slip protection and a 2 GB unpack cap. It refuses a `.vsix` file for another system.
-- **`OSS AI Host` (right sidebar):** shows the views of the extensions that run. Each extension starts in its own process after its installation and when you open a trusted project. An extension that you stop stays stopped in that project until you start it again. Runs entrypoints on **Bun** (with **Node** fallback) over JSON-RPC and mounts webviews in JCEF with a tokenized loopback asset server.
+- **`Secondary Side Bar` (right sidebar):** shows each extension that runs as a tab, with its own title buttons. You can maximize and close the side bar. Each extension starts in its own process after its installation and when you open a trusted project. An extension that you stop stays stopped in that project until you start it again.
+- **Extension host:** Cobalt downloads the extension host of [VSCodium](https://github.com/VSCodium/vscodium) (MIT, about 80 MB) one time, when the first extension starts, and checks its SHA-256. It includes its own Node. You do not install Bun or Node.
+- **Works today:** pages in the side bar and in editor tabs, commands, messages, pick lists, settings, stored data, passwords, files, edits, terminals and progress.
+- **Does not work yet:** code completion and errors from extensions, diff and custom editors, source control, debuggers, tree views, comments and status bar entries.
 
 **One AI account per window:** the status bar shows the Claude and Antigravity accounts of the window. Click it to switch, add or remove an account. When you open a project next to another window for the first time, Cobalt asks if it uses the same accounts or a different account. Each project remembers its choice.
 
@@ -134,14 +137,14 @@ Every engine runs in pure Kotlin (plus bundled SQLite JDBC), stores passwords ex
 | Git on huge repos | Slow built-in VCS | **`gitui` in embedded terminal** |
 | 9 databases (SQL, NoSQL, Search, Cache) | Compass + DBeaver + Redis Insight + curl | **Built-in `cobalt-db` workbench** |
 | Running services/scripts | 15-field Edit Configurations | **4-field `Cobalt Run` panel** |
-| Claude Code / Antigravity | Paid AI subscription or external terminals | **`OSS AI Host`, one account per window** |
+| Claude Code / Antigravity | Paid AI subscription or external terminals | **`Secondary Side Bar`, one account per window** |
 | WebP support | Often removed in custom builds | **`intellij.webp` kept** |
 
 ---
 
 ## Where to Find Everything in the UI
 
-- **Right sidebar:** `VSIX Extensions` · `OSS AI Host` · `Cobalt DB`
+- **Right sidebar:** `VSIX Extensions` · `Secondary Side Bar` · `Cobalt DB`
 - **Left sidebar:** `Project` · `Cobalt Git`
 - **Bottom bar:** `Cobalt Run`
 - **Debugging:** `Run → Edit Configurations… → + → Cobalt Debug` · `Settings → Tools → Cobalt Debuggers`
@@ -169,7 +172,6 @@ Cobalt connects to open binaries on `PATH` (each overridable via JVM system prop
 | `clangd` | C / C++ LSP | `-Dcobalt.cpp.clangd.path` |
 | `gitui` | Git TUI (`Cobalt Git`) | `-Dcobalt.vcs.gitui.path` |
 | `claude` | Sign-in of an added Claude account | `-Dcobalt.ai.claude.path` |
-| `bun` or `node` | Extension host runtime (`OSS AI Host`) | `-Dcobalt.vscode.runtime.path` |
 | `dlv` | Go debugger (`Cobalt Debug`) | `Settings → Tools → Cobalt Debuggers` |
 | `lldb-dap` (LLVM 18+) | Rust / C / C++ debugger (`Cobalt Debug`) | `Settings → Tools → Cobalt Debuggers` |
 | `gdb` (14+) | C / C++ debugger (`Cobalt Debug`) | `Settings → Tools → Cobalt Debuggers` |
@@ -199,8 +201,8 @@ Artifacts are produced for:
 ## Roadmap
 
 - **`plugins/cobalt-devops/`:** DevOps & Observability panel — **Docker / Compose** (containers, logs, exec), **Kubernetes / Helm** (contexts, pods, services, logs, `port-forward`, `helm_ls` / `yaml-language-server`), **Terraform** (`terraform-ls`), and **Grafana / Prometheus / Loki** query tab (PromQL, LogQL, dashboard links).
-- **`OSS AI Host` extensions:** VS Code `contributes.themes` → Cobalt `.xml` color scheme converter, `.tmLanguage.json` grammar loading via bundled `textmate` for unbundled languages (Zig, Elixir, PHP), and live `.vsix` API iteration (`cobalt://` OAuth callbacks).
-- **VSIX plugin system:** a Kotlin layer connects the `vscode.*` API to the IntelliJ features. VSIX extensions replace the JetBrains Marketplace later.
+- **Extension themes and grammars:** VS Code `contributes.themes` → Cobalt `.xml` color scheme converter, `.tmLanguage.json` grammar loading via bundled `textmate` for unbundled languages (Zig, Elixir, PHP), and live `.vsix` API iteration (`cobalt://` OAuth callbacks).
+- **VSIX plugin system:** the Kotlin layer gets completion, errors, diff editors, source control, debuggers and tree views. VSIX extensions replace the JetBrains Marketplace later.
 - **Language polish:** New File templates, code folding, `StructureView`, and external formatters (`gofmt`, `rustfmt`, `prettier`, `clang-format`, `ocamlformat`, `rebar3 fmt`) across Go, Rust, Erlang, OCaml, and C/C++.
 - **Release hardening:** signed installers.
 

@@ -75,6 +75,14 @@ internal class DocumentLinkTest {
   }
 
   @Test
+  fun `the file on the disk is complete when the host hears about a save`() = withDocument("one") { link, _, uri ->
+    link.applyEdits(listOf(HostDocumentEdit(uri, 1, listOf(HostTextEdit(1, 1, 1, 4, "saved")))))
+    assertThat(link.saveDocument(uri)).isTrue()
+    assertThat(folderFixture.get().resolve("note.txt")).hasContent("saved")
+    assertThat(calls("\$acceptModelSaved")).containsExactly(listOf(uri))
+  }
+
+  @Test
   fun `an edit for an older text is refused`() = withDocument("one") { link, document, uri ->
     WriteCommandAction.runWriteCommandAction(projectFixture.get()) { document.insertString(0, "x") }
     assertThat(link.applyEdits(listOf(HostDocumentEdit(uri, 1, listOf(HostTextEdit(1, 1, 1, 2, "y")))))).isFalse()
@@ -92,5 +100,53 @@ internal class DocumentLinkTest {
   fun `a position outside the text moves to the nearest valid one`() = withDocument("one\ntwo") { link, document, uri ->
     assertThat(link.applyEdits(listOf(HostDocumentEdit(uri, null, listOf(HostTextEdit(1, 99, 1, 99, "!"), HostTextEdit(99, 1, 99, 1, "?")))))).isTrue()
     assertThat(document.text).isEqualTo("one!\ntwo?")
+  }
+
+  @Test
+  fun `creates, moves and deletes files as one step`() = withDocument("one") { link, _, uri ->
+    val folder = folderFixture.get()
+    val first = folder.resolve("first.txt")
+    val moved = folder.resolve("sub/note.txt")
+    val edits = listOf(
+      HostFileEdit(oldPath = null, newPath = first, contents = "text".toByteArray()),
+      HostDocumentEdit(fileUri(first), null, listOf(HostTextEdit(1, 1, 1, 1, "new "))),
+      HostFileEdit(oldPath = first, newPath = moved),
+      HostDocumentEdit(uri, null, listOf(HostTextEdit(1, 1, 1, 4, "two"))),
+    )
+    assertThat(link.applyWorkspaceEdits(edits)).isTrue()
+    FileDocumentManager.getInstance().saveAllDocuments()
+    finishWrites()
+    assertThat(first).doesNotExist()
+    assertThat(moved).hasContent("new text")
+
+    assertThatThrownBy { link.applyWorkspaceEdits(listOf(HostFileEdit(oldPath = moved.parent, newPath = null))) }.hasMessageContaining("not empty")
+    assertThat(link.applyWorkspaceEdits(listOf(HostFileEdit(oldPath = moved.parent, newPath = null, isRecursive = true)))).isTrue()
+    assertThat(moved.parent).doesNotExist()
+  }
+
+  @Test
+  fun `a file edit keeps an existing file unless the extension overwrites it`() = withDocument("one") { link, _, _ ->
+    val note = folderFixture.get().resolve("note.txt")
+    val missing = folderFixture.get().resolve("missing.txt")
+    assertThatThrownBy { link.applyWorkspaceEdits(listOf(HostFileEdit(oldPath = null, newPath = note))) }.hasMessageContaining("exists already")
+    assertThat(link.applyWorkspaceEdits(listOf(HostFileEdit(oldPath = null, newPath = note, ignoresExisting = true)))).isTrue()
+    assertThat(note).hasContent("one")
+    assertThatThrownBy { link.applyWorkspaceEdits(listOf(HostFileEdit(oldPath = missing, newPath = null))) }.hasMessageContaining("does not exist")
+    assertThat(link.applyWorkspaceEdits(listOf(HostFileEdit(oldPath = missing, newPath = null, ignoresMissing = true)))).isTrue()
+
+    assertThat(link.applyWorkspaceEdits(listOf(HostFileEdit(oldPath = null, newPath = note, contents = "two".toByteArray(), overwrites = true)))).isTrue()
+    assertThat(note).hasContent("two")
+  }
+
+  @Test
+  fun `a renamed file is a new document for the host`() = withDocument("one") { link, _, uri ->
+    val renamed = folderFixture.get().resolve("renamed.txt")
+    sent.clear()
+    assertThat(link.applyWorkspaceEdits(listOf(HostFileEdit(oldPath = folderFixture.get().resolve("note.txt"), newPath = renamed)))).isTrue()
+
+    val delta = calls("\$acceptDocumentsAndEditorsDelta").first().single().asJsonObject
+    assertThat(delta.getAsJsonArray("removedDocuments").single()).isEqualTo(uri)
+    assertThat(delta.getAsJsonArray("addedDocuments").single().asJsonObject.get("uri")).isEqualTo(fileUri(renamed))
+    assertThat(delta.has("newActiveEditor")).isTrue()
   }
 }

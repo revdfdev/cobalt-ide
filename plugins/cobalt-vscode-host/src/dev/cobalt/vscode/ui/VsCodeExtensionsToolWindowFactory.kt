@@ -212,7 +212,7 @@ private class VsCodeExtensionsPanel(private val project: Project) : JBPanel<VsCo
     }
     when (item) {
       is ExtensionItem.Installed -> {
-        if (isRunning(item.id)) action("vscode.action.stop") { inBackground { service.stop(item.id) } }
+        if (isRunning(item.id)) action("vscode.action.stop") { service.stop(item.id) }
         else action("vscode.action.start") { start(item.extension) }
         action("vscode.action.uninstall") { uninstall(item.extension) }
       }
@@ -311,7 +311,7 @@ private class VsCodeExtensionsPanel(private val project: Project) : JBPanel<VsCo
     })
   }
 
-  private fun start(extension: InstalledVsCodeExtension) = inBackground { service.start(extension) }
+  private fun start(extension: InstalledVsCodeExtension) = service.start(extension)
 
   private fun uninstall(extension: InstalledVsCodeExtension) {
     inBackground {
