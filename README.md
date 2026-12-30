@@ -56,10 +56,10 @@ Platform engineers do not live in one language, one repo, or one database. In a 
 | **OSS AI Host (Open VSX)** | ![Beta](https://img.shields.io/badge/status-beta-f97316) | Search and install Open VSX / local `.vsix` extensions. Runs on **Bun** (Node fallback) over JSON-RPC with JCEF webviews and a tokenized `127.0.0.1` asset server. |
 | **Cobalt DB (9 Engines)** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Multi-tab query workbench, syntax highlighting, history, bookmarks, pagination, Grid/JSON view, CSV/JSON export, URI paste, and OS keychain passwords. |
 | **Cobalt Workspace** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | VS Code-style multi-folder `.cobalt-workspace` projects. Add/remove folders from anywhere without deleting files or polluting attached repos. |
-| **Cobalt Git (`gitui`)** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Replaces bundled Git/GitHub/GitLab plugins with `gitui` inside the embedded terminal for every workspace repo. |
+| **Cobalt Git (`gitui`)** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Opens `gitui` in the embedded terminal for every workspace repo. The bundled Git plugin stays for users who prefer a UI. The GitHub and GitLab plugins are not bundled. |
 | **Cobalt Run (4-field UI)** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Auto-detects `go.mod`, `Cargo.toml`, `rebar.config`, `package.json`, `dune-project`, `CMakeLists.txt`, and `Makefile`. Action picker, live preview, directory, collapsed Args/Env. |
 | **Cobalt Themes & Icons** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | **Cobalt Two-Tone** (dark slate chrome + light off-white editor) & **Cobalt Obsidian** (midnight-cobalt dark), plus faceted prism icons on Linux, Windows, and macOS. |
-| **DAP Debugger (`cobalt-debug`)** | ![Planned](https://img.shields.io/badge/status-planned-f59e0b) | Single DAP plugin into IntelliJ's XDebugger UI for Go (`dlv dap`), Rust/C/C++ (`lldb-dap`), and Node/JS/TS (`js-debug`), alongside bundled Java/Kotlin debugging. |
+| **DAP Debugger (`cobalt-debug`)** | ![Beta](https://img.shields.io/badge/status-beta-f97316) | The **Cobalt Debug** run configuration debugs Go (`dlv dap`), Rust/C/C++ (`lldb-dap`), C/C++ (GDB 14+), and Node.js (`js-debug`) in the IDE debugger. Breakpoints, conditions, log points, stepping, threads, variables, watches, and attach to a process. Rust values show through the rustup LLDB formatters. |
 
 ---
 
@@ -126,6 +126,7 @@ Every engine runs in pure Kotlin (plus bundled SQLite JDBC), stores passwords ex
 - **Right sidebar:** `Cobalt AI` · `OSS AI Host` · `Cobalt DB`
 - **Left sidebar:** `Project` · `Cobalt Git`
 - **Bottom bar:** `Cobalt Run`
+- **Debugging:** `Run → Edit Configurations… → + → Cobalt Debug` · `Settings → Tools → Cobalt Debuggers`
 - **Menus:** `File → Add Folder to Workspace…` · `Open Workspace…` · `Save Workspace As…` · `Tools → Open gitui` · `New → Cobalt Web File`
 - **Themes:** `Settings → Appearance → Theme` → **Cobalt Two-Tone** / **Cobalt Obsidian**
 
@@ -150,6 +151,10 @@ Cobalt connects to open binaries on `PATH` (each overridable via JVM system prop
 | `gitui` | Git TUI (`Cobalt Git`) | `-Dcobalt.vcs.gitui.path` |
 | `claude` / `agy` / `codex` | Interactive AI CLIs (`Cobalt AI`) | `-Dcobalt.ai.{claude,agy,codex}.path` |
 | `bun` or `node` | Extension host runtime (`OSS AI Host`) | `-Dcobalt.vscode.runtime.path` |
+| `dlv` | Go debugger (`Cobalt Debug`) | `Settings → Tools → Cobalt Debuggers` |
+| `lldb-dap` (LLVM 18+) | Rust / C / C++ debugger (`Cobalt Debug`) | `Settings → Tools → Cobalt Debuggers` |
+| `gdb` (14+) | C / C++ debugger (`Cobalt Debug`) | `Settings → Tools → Cobalt Debuggers` |
+| `js-debug-dap` + `node` | Node.js debugger (`Cobalt Debug`) | `Settings → Tools → Cobalt Debuggers` |
 
 ---
 
@@ -175,7 +180,6 @@ Artifacts are produced for:
 ## Roadmap
 
 - **`plugins/cobalt-devops/`:** DevOps & Observability panel — **Docker / Compose** (containers, logs, exec), **Kubernetes / Helm** (contexts, pods, services, logs, `port-forward`, `helm_ls` / `yaml-language-server`), **Terraform** (`terraform-ls`), and **Grafana / Prometheus / Loki** query tab (PromQL, LogQL, dashboard links).
-- **`plugins/cobalt-debug/`:** unified DAP debugger into IntelliJ's XDebugger UI for **Go** (`dlv dap`), **Rust / C / C++** (`lldb-dap`), and **Node / JS / TS / React** (`js-debug`), alongside bundled Java/Kotlin debugging.
 - **`OSS AI Host` extensions:** VS Code `contributes.themes` → Cobalt `.xml` color scheme converter, `.tmLanguage.json` grammar loading via bundled `textmate` for unbundled languages (Zig, Elixir, PHP), and live `.vsix` API iteration (`cobalt://` OAuth callbacks).
 - **VSIX plugin system:** a Kotlin layer connects the `vscode.*` API to the IntelliJ features. VSIX extensions replace the JetBrains Marketplace later.
 - **Language polish:** New File templates, code folding, `StructureView`, and external formatters (`gofmt`, `rustfmt`, `prettier`, `clang-format`, `ocamlformat`, `rebar3 fmt`) across Go, Rust, Erlang, OCaml, and C/C++.

@@ -9,9 +9,14 @@
 - Cobalt has its own database plugin and uses the SQLite library of the platform. (project owner, 2026-12-30; where: `plugins/cobalt-db`)
 - Cobalt bundles gitui. The gitui plugin has no blame and no gutter markers. (project owner, 2026-12-30; where: `plugins/cobalt-vcs`)
 - Cobalt bundles the Git plugin (Git4Idea) next to gitui until the VSIX layer is mature. Then users install a Git extension such as GitLens. The commit dialog, GitHub and GitLab plugins stay out. (project owner, 2026-12-30; where: `build/src/org/jetbrains/intellij/build/CobaltProperties.kt`)
+- Cobalt debugs Go with Delve, Rust and C/C++ with lldb-dap, C/C++ also with GDB, and Node.js with js-debug, through DAP. (project owner, 2026-12-30; where: `plugins/cobalt-debug`)
 - VSIX extensions have their own panel, separate from the OSS AI Host. (project owner, 2026-12-30; where: `plugins/cobalt-vscode-host`)
 - VSIX becomes the plugin system of Cobalt in the future. A Kotlin layer connects the VSIX extensions to the IDE. The JetBrains Marketplace stays until then. (project owner, 2026-12-30; where: `plugins/cobalt-vscode-host`)
 
 ## Release
 
 - Cobalt uses no paid signing certificates. (project owner, 2026-12-30; where: `.github/workflows/Cobalt.yml`)
+
+## How the team works
+
+- After cobalt-debug, no new feature starts for one week. Breakages get fixed first. (project owner, 2026-12-30; where: this conversation)
