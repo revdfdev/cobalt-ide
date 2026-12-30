@@ -4,21 +4,27 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.ValidationInfo
+import com.intellij.ui.SimpleListCellRenderer
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBPasswordField
 import com.intellij.ui.components.JBTextField
 import com.intellij.util.ui.JBUI
+import com.intellij.util.ui.NamedColorUtil
+import com.intellij.util.ui.UIUtil
 import dev.cobalt.db.CobaltDbBundle
+import dev.cobalt.db.client.clientFor
 import dev.cobalt.db.model.DbConnectionConfig
 import dev.cobalt.db.model.DbKind
 import dev.cobalt.db.model.MongoAuthMechanism
 import java.awt.BorderLayout
 import java.awt.GridBagConstraints
 import java.awt.GridBagLayout
+import java.awt.event.ActionEvent
 import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
+import javax.swing.Action
 import javax.swing.JButton
 import javax.swing.JComponent
 import javax.swing.JPanel
@@ -32,6 +38,7 @@ class DbConnectionDialog(
   private val nameField = JBTextField(existing?.name.orEmpty(), 26)
   private val kindBox = ComboBox(DbKind.entries.toTypedArray()).apply {
     selectedItem = existing?.kind ?: DbKind.POSTGRES
+    renderer = SimpleListCellRenderer.create("") { it.displayName }
   }
   private val hostField = JBTextField(existing?.host ?: "127.0.0.1", 26)
   private val portField = JBTextField((existing?.port ?: DbKind.POSTGRES.defaultPort).toString(), 8)
@@ -39,12 +46,17 @@ class DbConnectionDialog(
   private val authSourceField = JBTextField(existing?.authSource.orEmpty(), 26)
   private val authMechanismBox = ComboBox(MongoAuthMechanism.entries.toTypedArray()).apply {
     selectedItem = existing?.authMechanism ?: MongoAuthMechanism.DEFAULT
+    renderer = SimpleListCellRenderer.create("") { it.displayName }
   }
   private val uriField = JBTextField("", 20)
   private val usernameField = JBTextField(existing?.username.orEmpty(), 26)
   private val passwordField = JBPasswordField().apply { text = existingPassword }
   private val fileField = JBTextField(existing?.filePath.orEmpty(), 26)
   private val tlsBox = JBCheckBox(CobaltDbBundle.message("db.dialog.tls"), existing?.useTls ?: false)
+
+  private val srvBox = JBCheckBox(CobaltDbBundle.message("db.dialog.srv"), existing?.useSrv ?: false)
+
+  private val testLabel = JBLabel(" ").apply { putClientProperty("html.disable", true) }
 
   private val hostRowComponents = mutableListOf<JComponent>()
   private val mongoRowComponents = mutableListOf<JComponent>()
@@ -64,6 +76,7 @@ class DbConnectionDialog(
       }
       updateFieldVisibility()
     }
+    srvBox.addActionListener { updateFieldVisibility() }
     init()
     updateFieldVisibility()
   }
@@ -99,6 +112,10 @@ class DbConnectionDialog(
     addRow("db.dialog.uri", uriRow, hostRowComponents)
     addRow("db.dialog.file", fileField, fileRowComponents)
     addRow("db.dialog.host", hostField, hostRowComponents)
+    panel.add(srvBox, GridBagConstraints().apply {
+      gridx = 1; gridy = row++; anchor = GridBagConstraints.WEST; insets = JBUI.insets(4, 0)
+    })
+    mongoRowComponents.add(srvBox)
     addRow("db.dialog.port", portField, hostRowComponents)
     addRow("db.dialog.database", databaseField, hostRowComponents)
     addRow("db.dialog.auth.source", authSourceField, mongoRowComponents)
@@ -111,7 +128,42 @@ class DbConnectionDialog(
     }
     panel.add(tlsBox, tc)
     hostRowComponents.add(tlsBox)
+    panel.add(testLabel, GridBagConstraints().apply {
+      gridy = row + 1; gridwidth = 2; fill = GridBagConstraints.HORIZONTAL; insets = JBUI.insets(4, 0)
+    })
     return panel
+  }
+
+  override fun createLeftSideActions(): Array<Action> = arrayOf(TestAction())
+
+  private inner class TestAction : DialogWrapperAction(CobaltDbBundle.message("db.dialog.test")) {
+    override fun doAction(e: ActionEvent) {
+      val problem = doValidate()
+      if (problem != null && problem.component != nameField) {
+        initValidation()
+        return
+      }
+      val config = toConfig()
+      val password = password()
+      isEnabled = false
+      showTestResult(CobaltDbBundle.message("db.dialog.test.running"), isError = false)
+      runInBackground(testLabel, onError = {
+        isEnabled = true
+        showTestResult(it, isError = true)
+      }, compute = {
+        val client = clientFor(config.kind)
+        client.listDatabases(config, password) ?: client.listItems(config, password)
+      }) {
+        isEnabled = true
+        showTestResult(CobaltDbBundle.message("db.dialog.test.ok"), isError = false)
+      }
+    }
+  }
+
+  private fun showTestResult(text: String, isError: Boolean) {
+    testLabel.text = text
+    testLabel.toolTipText = text
+    testLabel.foreground = if (isError) NamedColorUtil.getErrorForeground() else UIUtil.getLabelForeground()
   }
 
   private fun updateFieldVisibility() {
@@ -121,19 +173,20 @@ class DbConnectionDialog(
     fileRowComponents.forEach { it.isVisible = isSqlite }
     hostRowComponents.forEach { it.isVisible = !isSqlite }
     mongoRowComponents.forEach { it.isVisible = isMongo }
+    // DNS gives the ports, and such an address always uses TLS.
+    val isSrv = isMongo && srvBox.isSelected
+    portField.isEnabled = !isSrv
+    tlsBox.isEnabled = !isSrv
+    if (isSrv) tlsBox.isSelected = true
     if (isShowing) pack()
   }
 
   private fun applyUri() {
     val raw = uriField.text.trim()
     if (raw.isEmpty()) return
-    if (isMongoSrvUri()) {
-      initValidation()
-      return
-    }
     val uri = runCatching { URI(raw) }.getOrNull() ?: return
     val kind = when (uri.scheme?.lowercase()) {
-      "mongodb" -> DbKind.MONGODB
+      "mongodb", "mongodb+srv" -> DbKind.MONGODB
       "postgres", "postgresql" -> DbKind.POSTGRES
       "mysql" -> DbKind.MYSQL
       "redis", "rediss" -> DbKind.REDIS
@@ -142,6 +195,8 @@ class DbConnectionDialog(
       else -> kindBox.selectedItem as? DbKind ?: return
     }
     kindBox.selectedItem = kind
+    srvBox.isSelected = uri.scheme.equals("mongodb+srv", ignoreCase = true)
+    updateFieldVisibility()
     uri.host?.let { hostField.text = it }
     portField.text = (if (uri.port > 0) uri.port else kind.defaultPort).toString()
     val dbPath = uri.path?.trimStart('/').orEmpty()
@@ -178,16 +233,10 @@ class DbConnectionDialog(
     uriField.text = ""
   }
 
-  /** Such an address names a DNS record and not a server. The client cannot look up that record. */
-  private fun isMongoSrvUri(): Boolean = uriField.text.trim().startsWith("mongodb+srv:", ignoreCase = true)
-
   private fun urlDecode(value: String): String =
     runCatching { URLDecoder.decode(value, StandardCharsets.UTF_8) }.getOrDefault(value)
 
   override fun doValidate(): ValidationInfo? {
-    if (isMongoSrvUri()) {
-      return ValidationInfo(CobaltDbBundle.message("db.dialog.error.mongo.srv"), uriField)
-    }
     if (nameField.text.isBlank()) {
       return ValidationInfo(CobaltDbBundle.message("db.dialog.error.name"), nameField)
     }
@@ -216,12 +265,14 @@ class DbConnectionDialog(
       kind = kind,
       host = hostField.text.trim(),
       port = portField.text.trim().toIntOrNull() ?: kind.defaultPort,
-      database = databaseField.text.trim(),
+      // The field is hidden for SQLite, but it still has the default text of the previous type.
+      database = if (kind == DbKind.SQLITE) "" else databaseField.text.trim(),
       authSource = authSourceField.text.trim(),
       authMechanism = authMechanismBox.selectedItem as? MongoAuthMechanism ?: MongoAuthMechanism.DEFAULT,
       username = usernameField.text.trim(),
       filePath = fileField.text.trim(),
       useTls = tlsBox.isSelected,
+      useSrv = kind == DbKind.MONGODB && srvBox.isSelected,
     )
   }
 

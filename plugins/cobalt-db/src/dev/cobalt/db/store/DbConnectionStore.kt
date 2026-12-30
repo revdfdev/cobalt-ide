@@ -30,6 +30,10 @@ class DbConnectionStore : PersistentStateComponent<DbConnectionStore.State> {
     state.connections.map { it.copy() }
   }
 
+  /** The current settings of the connection in [config], with the database of [config]. Returns `null` after the user deletes the connection. */
+  fun refresh(config: DbConnectionConfig): DbConnectionConfig? =
+    listConnections().firstOrNull { it.id == config.id }?.copy(database = config.database)
+
   fun saveConnection(config: DbConnectionConfig, password: String?): String {
     val id = config.id.ifBlank { UUID.randomUUID().toString() }
     val copy = config.copy(id = id)

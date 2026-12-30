@@ -2,10 +2,14 @@ package dev.cobalt.db.client
 
 import dev.cobalt.db.model.CONNECT_TIMEOUT_MS
 import dev.cobalt.db.model.DbClient
+import dev.cobalt.db.model.DbColumn
 import dev.cobalt.db.model.DbConnectionConfig
+import dev.cobalt.db.model.DbItem
+import dev.cobalt.db.model.DbKind
 import dev.cobalt.db.model.DbQueryResult
 import dev.cobalt.db.model.MAX_RESULT_ROWS
 import dev.cobalt.db.model.READ_TIMEOUT_MS
+import dev.cobalt.db.model.firstColumn
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
@@ -21,85 +25,127 @@ import java.security.MessageDigest
  * Pure-Kotlin PostgreSQL wire protocol v3 client.
  * Supports SSLRequest TLS upgrade, cleartext, MD5, and SCRAM-SHA-256 authentication.
  */
-class PostgresWireClient : DbClient {
-  override fun listItems(config: DbConnectionConfig, password: String): List<String> {
+internal class PostgresWireClient : DbClient, SqlEditing {
+  override fun listItems(config: DbConnectionConfig, password: String): List<DbItem> {
     val result = execute(
       config,
       password,
-      "SELECT table_schema || '.' || table_name FROM information_schema.tables " +
-        "WHERE table_schema NOT IN ('pg_catalog', 'information_schema') ORDER BY 1 LIMIT 200;",
+      "SELECT table_schema || '.' || table_name, table_type FROM information_schema.tables " +
+        "WHERE table_schema NOT IN ('pg_catalog', 'information_schema') ORDER BY 1",
     )
-    return result.rows.mapNotNull { it.firstOrNull() }
+    return result.rows.map { (name, type) -> DbItem(name.orEmpty(), isView = type == "VIEW") }
   }
 
-  override fun defaultQueryForItem(config: DbConnectionConfig, item: String): String {
-    val qualified = item.split('.').joinToString(".") { "\"${it.replace("\"", "\"\"")}\"" }
-    return "SELECT * FROM $qualified;"
+  override fun listDatabases(config: DbConnectionConfig, password: String): List<String> =
+    execute(config, password, "SELECT datname FROM pg_database WHERE datallowconn AND NOT datistemplate ORDER BY 1").firstColumn()
+
+  override fun listColumns(config: DbConnectionConfig, password: String, item: String): List<DbColumn> {
+    val name = item.replace("'", "''")
+    return execute(
+      config,
+      password,
+      "SELECT column_name, data_type FROM information_schema.columns WHERE table_schema || '.' || table_name = '$name' ORDER BY ordinal_position",
+    ).rows.map { (column, type) -> DbColumn(column.orEmpty(), type.orEmpty()) }
+  }
+
+  override fun defaultQueryForItem(config: DbConnectionConfig, item: String): String = "SELECT * FROM ${quoteItem(DbKind.POSTGRES, item)};"
+
+  override fun readTable(config: DbConnectionConfig, password: String, item: String): EditableTable {
+    // Older servers have no attgenerated column, and a missing key of a JSON object is NULL.
+    val rows = execute(
+      config,
+      password,
+      "SELECT a.attname, c.relkind IN ('r', 'p'), coalesce(a.attnum = ANY(i.indkey), false), coalesce(to_jsonb(a) ->> 'attgenerated', '') <> '' " +
+        "FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid LEFT JOIN pg_index i ON i.indrelid = c.oid AND i.indisprimary " +
+        "WHERE c.oid = ${sqlLiteral(quoteItem(DbKind.POSTGRES, item))}::regclass AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum",
+    ).rows
+    val columns = rows.map { EditColumn(it[0].orEmpty(), isKey = it[2] == "t", isEditable = it[3] == "f") }
+    return EditableTable(columns, when {
+      rows.any { it[1] == "f" } -> "db.table.readonly.view"
+      columns.none { it.isKey } -> "db.table.readonly.key"
+      else -> null
+    })
+  }
+
+  // A cast to text differs from the text of a result, for example for a boolean.
+  override fun hasText(column: String, value: String): String = "($column IS NOT NULL AND format('%s', $column) = ${sqlLiteral(value)})"
+
+  override fun transaction(config: DbConnectionConfig, password: String, block: ((String) -> Int) -> Unit) {
+    open(config, password) { input, output ->
+      fun run(sql: String) = query(input, output, sql, System.nanoTime())
+      run("SET standard_conforming_strings = on")
+      run("BEGIN")
+      // After an error, the end of the connection rolls the transaction back.
+      block { run(it).message.substringAfterLast(' ').toIntOrNull() ?: 0 }
+      run("COMMIT")
+    }
   }
 
   override fun execute(config: DbConnectionConfig, password: String, query: String): DbQueryResult {
     val start = System.nanoTime()
-    return open(config, password) { input, output ->
-      val qBytes = query.toByteArray(StandardCharsets.UTF_8)
-      output.writeByte('Q'.code)
-      output.writeInt(4 + qBytes.size + 1)
-      output.write(qBytes)
-      output.writeByte(0)
-      output.flush()
+    return open(config, password) { input, output -> query(input, output, query, start) }
+  }
 
-      val columns = mutableListOf<String>()
-      val rows = mutableListOf<List<String>>()
-      var commandTag = ""
-      var errorMsg: String? = null
+  private fun query(input: DataInputStream, output: DataOutputStream, query: String, start: Long): DbQueryResult {
+    val qBytes = query.toByteArray(StandardCharsets.UTF_8)
+    output.writeByte('Q'.code)
+    output.writeInt(4 + qBytes.size + 1)
+    output.write(qBytes)
+    output.writeByte(0)
+    output.flush()
 
-      while (true) {
-        val (type, payload) = readMessage(input)
-        when (type) {
-          'T' -> {
-            columns.clear()
+    val columns = mutableListOf<String>()
+    val rows = mutableListOf<List<String?>>()
+    var commandTag = ""
+    var errorMsg: String? = null
+
+    while (true) {
+      val (type, payload) = readMessage(input)
+      when (type) {
+        'T' -> {
+          columns.clear()
+          val count = readInt16(payload, 0)
+          var off = 2
+          repeat(count) {
+            val end = payload.indexOfZero(off)
+            columns.add(String(payload, off, end - off, StandardCharsets.UTF_8))
+            off = end + 1 + 18 // null + tableOid(4) + attr(2) + typeOid(4) + typeSize(2) + typeMod(4) + fmt(2)
+          }
+        }
+        'D' -> {
+          if (rows.size < MAX_RESULT_ROWS) {
             val count = readInt16(payload, 0)
             var off = 2
+            val row = ArrayList<String?>(count)
             repeat(count) {
-              val end = payload.indexOfZero(off)
-              columns.add(String(payload, off, end - off, StandardCharsets.UTF_8))
-              off = end + 1 + 18 // null + tableOid(4) + attr(2) + typeOid(4) + typeSize(2) + typeMod(4) + fmt(2)
-            }
-          }
-          'D' -> {
-            if (rows.size < MAX_RESULT_ROWS) {
-              val count = readInt16(payload, 0)
-              var off = 2
-              val row = ArrayList<String>(count)
-              repeat(count) {
-                val colLen = readInt32(payload, off)
-                off += 4
-                if (colLen < 0) {
-                  row.add("NULL")
-                } else {
-                  row.add(String(payload, off, colLen, StandardCharsets.UTF_8))
-                  off += colLen
-                }
+              val colLen = readInt32(payload, off)
+              off += 4
+              if (colLen < 0) {
+                row.add(null)
+              } else {
+                row.add(String(payload, off, colLen, StandardCharsets.UTF_8))
+                off += colLen
               }
-              rows.add(row)
             }
+            rows.add(row)
           }
-          'C' -> {
-            val end = payload.indexOfZero(0)
-            commandTag = String(payload, 0, end, StandardCharsets.UTF_8)
-          }
-          'E' -> errorMsg = parseErrorMessage(payload)
-          'Z' -> break
-          else -> Unit // Ignore Notice/ParameterStatus/EmptyQueryResponse
         }
+        'C' -> {
+          val end = payload.indexOfZero(0)
+          commandTag = String(payload, 0, end, StandardCharsets.UTF_8)
+        }
+        'E' -> errorMsg = parseErrorMessage(payload)
+        'Z' -> break
+        else -> Unit // Ignore Notice/ParameterStatus/EmptyQueryResponse
       }
+    }
 
-      if (errorMsg != null) error(errorMsg)
-      val elapsed = (System.nanoTime() - start) / 1_000_000
-      if (columns.isEmpty()) {
-        DbQueryResult(listOf("status"), listOf(listOf(commandTag.ifBlank { "OK" })), commandTag, elapsed)
-      } else {
-        DbQueryResult(columns, rows, commandTag, elapsed)
-      }
+    if (errorMsg != null) error(errorMsg)
+    val elapsed = (System.nanoTime() - start) / 1_000_000
+    return if (columns.isEmpty()) {
+      DbQueryResult(listOf("status"), listOf(listOf(commandTag.ifBlank { "OK" })), commandTag, elapsed)
+    } else {
+      DbQueryResult(columns, rows, commandTag, elapsed)
     }
   }
 

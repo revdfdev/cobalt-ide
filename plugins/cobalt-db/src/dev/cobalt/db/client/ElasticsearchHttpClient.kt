@@ -2,6 +2,7 @@ package dev.cobalt.db.client
 
 import dev.cobalt.db.model.DbClient
 import dev.cobalt.db.model.DbConnectionConfig
+import dev.cobalt.db.model.DbItem
 import dev.cobalt.db.model.DbQueryResult
 import dev.cobalt.db.model.READ_TIMEOUT_MS
 import java.net.URI
@@ -16,9 +17,9 @@ import java.util.Base64
  * Supports Basic Auth (username + password) and ApiKey (set username to "ApiKey").
  */
 class ElasticsearchHttpClient : DbClient {
-  override fun listItems(config: DbConnectionConfig, password: String): List<String> {
+  override fun listItems(config: DbConnectionConfig, password: String): List<DbItem> {
     val result = execute(config, password, "GET /_cat/indices?h=index&s=index")
-    return result.rawText.orEmpty().lines().map(String::trim).filter(String::isNotEmpty)
+    return result.rawText.orEmpty().lines().map(String::trim).filter(String::isNotEmpty).map { DbItem(it) }
   }
 
   override fun defaultQueryForItem(config: DbConnectionConfig, item: String): String {
@@ -58,11 +59,6 @@ class ElasticsearchHttpClient : DbClient {
     if (resp.statusCode() !in 200..299) {
       error("Elasticsearch HTTP ${resp.statusCode()}: ${text.trim()}")
     }
-    return DbQueryResult(
-      columns = listOf("status", "body"),
-      rows = listOf(listOf(resp.statusCode().toString(), text.take(200))),
-      elapsedMs = elapsed,
-      rawText = text,
-    )
+    return httpResult(text, elapsed)
   }
 }

@@ -3,6 +3,7 @@ package dev.cobalt.db.client
 import dev.cobalt.db.model.CONNECT_TIMEOUT_MS
 import dev.cobalt.db.model.DbClient
 import dev.cobalt.db.model.DbConnectionConfig
+import dev.cobalt.db.model.DbItem
 import dev.cobalt.db.model.DbQueryResult
 import dev.cobalt.db.model.MAX_RESULT_ROWS
 import dev.cobalt.db.model.READ_TIMEOUT_MS
@@ -17,7 +18,7 @@ import java.nio.charset.StandardCharsets
  * Uses SCAN (never KEYS *) to browse keys safely.
  */
 class RedisRespClient : DbClient {
-  override fun listItems(config: DbConnectionConfig, password: String): List<String> {
+  override fun listItems(config: DbConnectionConfig, password: String): List<DbItem> {
     return open(config, password) { io ->
       val keys = mutableListOf<String>()
       var cursor = "0"
@@ -35,12 +36,27 @@ class RedisRespClient : DbClient {
         }
         if (cursor == "0") break
       }
-      keys
+      keys.map { DbItem(it) }
     }
   }
 
   override fun defaultQueryForItem(config: DbConnectionConfig, item: String): String {
     return "GET ${quoteArg(item)}"
+  }
+
+  override fun openQueryForItem(config: DbConnectionConfig, password: String, item: String): String {
+    val key = quoteArg(item)
+    // A large key can hold millions of values, so each command reads only the first ones.
+    return when (val type = open(config, password) { it.command("TYPE", item) }) {
+      "hash" -> "HSCAN $key 0 COUNT 100"
+      "set" -> "SSCAN $key 0 COUNT 100"
+      "list" -> "LRANGE $key 0 99"
+      "zset" -> "ZRANGE $key 0 99 WITHSCORES"
+      "stream" -> "XRANGE $key - + COUNT 100"
+      "ReJSON-RL" -> "JSON.GET $key"
+      is RespError -> error(type.message)
+      else -> defaultQueryForItem(config, item)
+    }
   }
 
   override fun execute(config: DbConnectionConfig, password: String, query: String): DbQueryResult {
@@ -54,10 +70,10 @@ class RedisRespClient : DbClient {
     }
     val reply = open(config, password) { io -> io.command(*tokens.toTypedArray()) }
     val elapsed = (System.nanoTime() - start) / 1_000_000
-    val rows = formatRows(reply)
     val raw = formatText(reply)
+    val (columns, rows) = if (reply is List<*>) tableOf(tokens, reply) else listOf("value") to formatRows(reply)
     return DbQueryResult(
-      columns = if (tokens[0].equals("SCAN", ignoreCase = true)) listOf("cursor / key") else listOf("value"),
+      columns = columns,
       rows = rows.take(MAX_RESULT_ROWS),
       elapsedMs = elapsed,
       rawText = raw,
@@ -98,6 +114,26 @@ class RedisRespClient : DbClient {
     }
   }
 
+  /** Shows the pairs of a hash or a sorted set as two columns. */
+  private fun tableOf(tokens: List<String>, reply: List<*>): Pair<List<String>, List<List<String>>> {
+    fun pairs(items: List<*>) = items.chunked(2).map { pair -> pair.map { it?.toString() ?: "(nil)" } }
+    val scanned = reply.getOrNull(1) as? List<*>
+    return when (tokens[0].uppercase()) {
+      "SCAN" -> listOf("cursor / key") to formatRows(reply)
+      "HGETALL" -> listOf("field", "value") to pairs(reply)
+      "HSCAN" -> if (scanned == null || tokens.any { it.equals("NOVALUES", ignoreCase = true) }) listOf("value") to formatRows(reply)
+                 else listOf("field", "value") to pairs(scanned)
+      "ZSCAN" -> listOf("member", "score") to pairs(scanned.orEmpty())
+      "SSCAN" -> listOf("member") to formatRows(scanned.orEmpty())
+      "ZRANGE", "ZREVRANGE", "ZRANGEBYSCORE", "ZREVRANGEBYSCORE" ->
+        if (tokens.any { it.equals("WITHSCORES", ignoreCase = true) }) listOf("member", "score") to pairs(reply) else listOf("member") to formatRows(reply)
+      "XRANGE", "XREVRANGE" -> listOf("id", "fields") to reply.filterIsInstance<List<*>>().map { entry ->
+        listOf(entry.getOrNull(0).toString(), pairs(entry.getOrNull(1) as? List<*> ?: emptyList<Any?>()).joinToString(", ") { it.joinToString("=") })
+      }
+      else -> listOf("value") to formatRows(reply)
+    }
+  }
+
   private fun formatRows(reply: Any?): List<List<String>> = when (reply) {
     null -> listOf(listOf("(nil)"))
     is RespError -> error(reply.message)
@@ -129,7 +165,7 @@ class RedisRespClient : DbClient {
   }
 
   private fun quoteArg(arg: String): String =
-    if (arg.any { it.isWhitespace() || it == '"' }) "\"${arg.replace("\\", "\\\\").replace("\"", "\\\"")}\"" else arg
+    if (arg.isEmpty() || arg.any { it.isWhitespace() || it in "\"'\\" }) "\"${arg.replace("\\", "\\\\").replace("\"", "\\\"")}\"" else arg
 
   private fun tokenize(input: String): List<String> {
     val result = mutableListOf<String>()

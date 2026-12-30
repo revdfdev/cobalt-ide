@@ -3,6 +3,7 @@ package dev.cobalt.db.client
 import dev.cobalt.db.model.CONNECT_TIMEOUT_MS
 import dev.cobalt.db.model.DbClient
 import dev.cobalt.db.model.DbConnectionConfig
+import dev.cobalt.db.model.DbItem
 import dev.cobalt.db.model.DbQueryResult
 import dev.cobalt.db.model.READ_TIMEOUT_MS
 import java.io.InputStream
@@ -18,9 +19,9 @@ import java.time.Duration
  * Uses X-TYPESENSE-API-KEY header with key stored in PasswordSafe.
  */
 class TypesenseHttpClient : DbClient {
-  override fun listItems(config: DbConnectionConfig, password: String): List<String> {
+  override fun listItems(config: DbConnectionConfig, password: String): List<DbItem> {
     val result = execute(config, password, "GET /collections")
-    return extractTopLevelNames(result.rawText.orEmpty())
+    return extractTopLevelNames(result.rawText.orEmpty()).map { DbItem(it) }
   }
 
   override fun defaultQueryForItem(config: DbConnectionConfig, item: String): String {
@@ -55,12 +56,7 @@ class TypesenseHttpClient : DbClient {
     if (resp.statusCode() !in 200..299) {
       error("Typesense HTTP ${resp.statusCode()}: ${text.trim()}")
     }
-    return DbQueryResult(
-      columns = listOf("status", "body"),
-      rows = listOf(listOf(resp.statusCode().toString(), text.take(200))),
-      elapsedMs = elapsed,
-      rawText = text,
-    )
+    return httpResult(text, elapsed)
   }
 }
 

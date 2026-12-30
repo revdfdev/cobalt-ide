@@ -40,18 +40,42 @@ data class DbConnectionConfig(
   var username: String = "",
   var filePath: String = "",
   var useTls: Boolean = false,
+  /** For MongoDB: [host] names a DNS record that gives the servers, as in a `mongodb+srv` address. The client then always uses TLS. */
+  var useSrv: Boolean = false,
 )
 
 data class DbQueryResult(
   val columns: List<String>,
-  val rows: List<List<String>>,
+  /** A `null` cell is a SQL `NULL`. */
+  val rows: List<List<String?>>,
   val message: String = "",
   val elapsedMs: Long = 0,
   val rawText: String? = null,
 )
 
+/** The first cells of the rows, for a query whose cells are never `NULL`. */
+internal fun DbQueryResult.firstColumn(): List<String> = rows.map { it.first().orEmpty() }
+
+/** A table, a view, a collection, a key or an index that the explorer shows. */
+data class DbItem(val name: String, val isView: Boolean = false)
+
+data class DbColumn(val name: String, val type: String)
+
+/** The text that a grid shows for a SQL `NULL`. */
+const val SQL_NULL: String = "NULL"
+
 interface DbClient {
-  fun listItems(config: DbConnectionConfig, password: String): List<String>
+  /** Returns `null` if the product has no databases, or if one connection cannot open another database. */
+  fun listDatabases(config: DbConnectionConfig, password: String): List<String>? = null
+
+  /** The items of the database in [config]. */
+  fun listItems(config: DbConnectionConfig, password: String): List<DbItem>
+
+  fun listColumns(config: DbConnectionConfig, password: String, item: String): List<DbColumn> = emptyList()
+
   fun execute(config: DbConnectionConfig, password: String, query: String): DbQueryResult
   fun defaultQueryForItem(config: DbConnectionConfig, item: String): String
+
+  /** The query that shows [item] when the user opens it. The client can ask the server for the kind of the item. */
+  fun openQueryForItem(config: DbConnectionConfig, password: String, item: String): String = defaultQueryForItem(config, item)
 }

@@ -10,14 +10,20 @@
   <vendor>Cobalt</vendor>
 
   <dependencies>
+    <plugin id="org.jetbrains.plugins.terminal"/>
+    <module name="intellij.platform.analysis"/>
     <module name="intellij.platform.core"/>
     <module name="intellij.platform.core.impl"/>
     <module name="intellij.platform.core.ui"/>
     <module name="intellij.platform.credentialStore"/>
+    <module name="intellij.platform.editor.ex"/>
+    <module name="intellij.platform.editor.ui"/>
     <module name="intellij.platform.ide"/>
     <module name="intellij.platform.ide.core"/>
+    <module name="intellij.platform.ide.impl"/>
     <module name="intellij.platform.lang"/>
     <module name="intellij.platform.projectModel"/>
+    <module name="intellij.platform.terminal"/>
     <module name="intellij.platform.util.ui"/>
   </dependencies>
 
@@ -27,6 +33,7 @@
                 anchor="right"
                 icon="AllIcons.Nodes.DataTables"
                 factoryClass="dev.cobalt.db.ui.CobaltDbToolWindowFactory"/>
+    <fileEditorProvider implementation="dev.cobalt.db.ui.DbTabEditorProvider"/>
     <applicationService serviceImplementation="dev.cobalt.db.store.DbConnectionStore"/>
     <applicationService serviceImplementation="dev.cobalt.db.store.DbQueryStore"/>
     <notificationGroup id="Cobalt DB" displayType="BALLOON"/>

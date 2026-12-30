@@ -2,93 +2,165 @@ package dev.cobalt.db.client
 
 import dev.cobalt.db.model.CONNECT_TIMEOUT_MS
 import dev.cobalt.db.model.DbClient
+import dev.cobalt.db.model.DbColumn
 import dev.cobalt.db.model.DbConnectionConfig
+import dev.cobalt.db.model.DbItem
+import dev.cobalt.db.model.DbKind
 import dev.cobalt.db.model.DbQueryResult
 import dev.cobalt.db.model.MAX_RESULT_ROWS
 import dev.cobalt.db.model.READ_TIMEOUT_MS
+import dev.cobalt.db.model.firstColumn
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.charset.StandardCharsets
+import java.security.KeyFactory
 import java.security.MessageDigest
+import java.security.spec.X509EncodedKeySpec
+import java.util.Base64
+import javax.crypto.Cipher
+
+/** Makes a quote the only special character of a text, and makes the server refuse a value that does not fit the column. */
+private const val TEXT_MODE = "SET SESSION sql_mode = CONCAT(@@sql_mode, ',NO_BACKSLASH_ESCAPES,STRICT_ALL_TABLES')"
+
+/** The grid shows these values as text, and that can lose bytes. */
+private val BYTE_TYPES = setOf(
+  "bit", "binary", "varbinary", "tinyblob", "blob", "mediumblob", "longblob", "vector", "geometry", "point", "linestring", "polygon",
+  "multipoint", "multilinestring", "multipolygon", "geomcollection", "geometrycollection",
+)
 
 /**
  * Pure-Kotlin MySQL client/server protocol v10 client.
  * Supports mysql_native_password, caching_sha2_password, COM_QUERY, and text resultsets.
  */
-class MysqlWireClient : DbClient {
-  override fun listItems(config: DbConnectionConfig, password: String): List<String> {
-    val query = if (config.database.isNotBlank()) "SHOW TABLES;" else "SHOW DATABASES;"
-    return execute(config, password, query).rows.mapNotNull { it.firstOrNull() }
+internal class MysqlWireClient : DbClient, SqlEditing {
+  override fun listItems(config: DbConnectionConfig, password: String): List<DbItem> {
+    if (config.database.isBlank()) return emptyList()
+    return execute(config, password, "SHOW FULL TABLES").rows.map { (name, type) -> DbItem(name.orEmpty(), isView = type.orEmpty().endsWith("VIEW")) }
   }
 
-  override fun defaultQueryForItem(config: DbConnectionConfig, item: String): String {
-    val escaped = item.replace("`", "``")
-    return "SELECT * FROM `$escaped`;"
+  override fun listDatabases(config: DbConnectionConfig, password: String): List<String> =
+    // The database of the connection can be missing, for example after the user drops it.
+    execute(config.copy(database = ""), password, "SHOW DATABASES").firstColumn()
+
+  override fun listColumns(config: DbConnectionConfig, password: String, item: String): List<DbColumn> =
+    execute(config, password, "SHOW COLUMNS FROM ${quoteName(DbKind.MYSQL, item)}").rows.map { DbColumn(it[0].orEmpty(), it[1].orEmpty()) }
+
+  override fun defaultQueryForItem(config: DbConnectionConfig, item: String): String = "SELECT * FROM ${quoteName(DbKind.MYSQL, item)};"
+
+  override fun readTable(config: DbConnectionConfig, password: String, item: String): EditableTable {
+    val name = sqlLiteral(item)
+    var problemKey: String? = null
+    var rows = emptyList<List<String?>>()
+    open(config, password) { io ->
+      query(io, TEXT_MODE, System.nanoTime())
+      val table = query(
+        io,
+        "SELECT t.table_type, e.transactions FROM information_schema.tables t LEFT JOIN information_schema.engines e ON e.engine = t.engine " +
+          "WHERE t.table_schema = DATABASE() AND t.table_name = $name",
+        System.nanoTime(),
+      ).rows.firstOrNull()
+      rows = query(
+        io,
+        "SELECT column_name, column_key = 'PRI', data_type, extra FROM information_schema.columns " +
+          "WHERE table_schema = DATABASE() AND table_name = $name ORDER BY ordinal_position",
+        System.nanoTime(),
+      ).rows
+      problemKey = when {
+        table?.get(0) != "BASE TABLE" -> "db.table.readonly.view"
+        rows.none { it[1] == "1" } -> "db.table.readonly.key"
+        table[1] != "YES" -> "db.table.readonly.engine"
+        else -> null
+      }
+    }
+    val columns = rows.map { (column, isKey, type, extra) ->
+      // The extra text of a normal default is DEFAULT_GENERATED.
+      val isComputed = Regex("(VIRTUAL|STORED|PERSISTENT) GENERATED", RegexOption.IGNORE_CASE).containsMatchIn(extra.orEmpty())
+      EditColumn(column.orEmpty(), isKey == "1", !isComputed && type.orEmpty().lowercase() !in BYTE_TYPES)
+    }
+    if (problemKey == null && columns.any { it.isKey && !it.isEditable }) problemKey = "db.table.readonly.key"
+    return EditableTable(columns, problemKey)
+  }
+
+  // MySQL ignores the case or trailing spaces in many comparisons of texts, but never in a comparison of bytes.
+  override fun hasText(column: String, value: String): String =
+    "CAST(CAST($column AS CHAR CHARACTER SET utf8mb4) AS BINARY) = CAST(${sqlLiteral(value)} AS BINARY)"
+
+  override fun transaction(config: DbConnectionConfig, password: String, block: ((String) -> Int) -> Unit) {
+    open(config, password, countMatchedRows = true) { io ->
+      fun run(sql: String) = query(io, sql, System.nanoTime())
+      run(TEXT_MODE)
+      run("START TRANSACTION")
+      // After an error, the end of the connection rolls the transaction back.
+      block { run(it).message.substringBefore(' ').toIntOrNull() ?: 0 }
+      run("COMMIT")
+    }
   }
 
   override fun execute(config: DbConnectionConfig, password: String, query: String): DbQueryResult {
     val start = System.nanoTime()
-    return open(config, password) { io ->
-      val qBytes = query.toByteArray(StandardCharsets.UTF_8)
-      val req = ByteArray(1 + qBytes.size)
-      req[0] = 0x03 // COM_QUERY
-      System.arraycopy(qBytes, 0, req, 1, qBytes.size)
-      io.writePacket(req, 0)
+    return open(config, password) { io -> query(io, query, start) }
+  }
 
-      val first = io.readPacket().data
-      val elapsed = (System.nanoTime() - start) / 1_000_000
-      if (first.isEmpty()) return@open DbQueryResult(listOf("status"), listOf(listOf("OK")), elapsedMs = elapsed)
-      when (first[0].toInt() and 0xFF) {
-        0x00 -> {
-          val (affected, _) = readLenEncInt(first, 1)
-          DbQueryResult(listOf("status"), listOf(listOf("$affected row(s) affected")), "$affected row(s) affected", elapsed)
+  private fun query(io: PacketIo, query: String, start: Long): DbQueryResult {
+    val qBytes = query.toByteArray(StandardCharsets.UTF_8)
+    val req = ByteArray(1 + qBytes.size)
+    req[0] = 0x03 // COM_QUERY
+    System.arraycopy(qBytes, 0, req, 1, qBytes.size)
+    io.writePacket(req, 0)
+
+    val first = io.readPacket().data
+    val elapsed = (System.nanoTime() - start) / 1_000_000
+    if (first.isEmpty()) return DbQueryResult(listOf("status"), listOf(listOf("OK")), elapsedMs = elapsed)
+    return when (first[0].toInt() and 0xFF) {
+      0x00 -> {
+        val (affected, _) = readLenEncInt(first, 1)
+        DbQueryResult(listOf("status"), listOf(listOf("$affected row(s) affected")), "$affected row(s) affected", elapsed)
+      }
+      0xFF -> error(parseErrPacket(first))
+      else -> {
+        val (colCount, _) = readLenEncInt(first, 0)
+        val columns = ArrayList<String>(colCount.toInt())
+        repeat(colCount.toInt()) {
+          val def = io.readPacket().data
+          columns.add(parseColumnName(def))
         }
-        0xFF -> error(parseErrPacket(first))
-        else -> {
-          val (colCount, _) = readLenEncInt(first, 0)
-          val columns = ArrayList<String>(colCount.toInt())
-          repeat(colCount.toInt()) {
-            val def = io.readPacket().data
-            columns.add(parseColumnName(def))
-          }
-          // Skip EOF packet (if not CLIENT_DEPRECATE_EOF)
-          val sep = io.readPacket().data
-          val rows = mutableListOf<List<String>>()
-          var cur = if (sep.isNotEmpty() && (sep[0].toInt() and 0xFF) == 0xFE) io.readPacket().data else sep
-          while (true) {
-            if (cur.isEmpty()) break
-            val header = cur[0].toInt() and 0xFF
-            if (header == 0xFE && cur.size < 9) break
-            if (header == 0xFF) error(parseErrPacket(cur))
-            if (rows.size < MAX_RESULT_ROWS) {
-              val row = ArrayList<String>(columns.size)
-              var off = 0
-              repeat(columns.size) {
-                if (off < cur.size && (cur[off].toInt() and 0xFF) == 0xFB) {
-                  row.add("NULL")
-                  off++
-                } else {
-                  val (len, nextOff) = readLenEncInt(cur, off)
-                  off = nextOff
-                  val end = (off + len.toInt()).coerceAtMost(cur.size)
-                  row.add(String(cur, off, end - off, StandardCharsets.UTF_8))
-                  off = end
-                }
+        // Skip EOF packet (if not CLIENT_DEPRECATE_EOF)
+        val sep = io.readPacket().data
+        val rows = mutableListOf<List<String?>>()
+        var cur = if (sep.isNotEmpty() && (sep[0].toInt() and 0xFF) == 0xFE) io.readPacket().data else sep
+        while (true) {
+          if (cur.isEmpty()) break
+          val header = cur[0].toInt() and 0xFF
+          if (header == 0xFE && cur.size < 9) break
+          if (header == 0xFF) error(parseErrPacket(cur))
+          if (rows.size < MAX_RESULT_ROWS) {
+            val row = ArrayList<String?>(columns.size)
+            var off = 0
+            repeat(columns.size) {
+              if (off < cur.size && (cur[off].toInt() and 0xFF) == 0xFB) {
+                row.add(null)
+                off++
+              } else {
+                val (len, nextOff) = readLenEncInt(cur, off)
+                off = nextOff
+                val end = (off + len.toInt()).coerceAtMost(cur.size)
+                row.add(String(cur, off, end - off, StandardCharsets.UTF_8))
+                off = end
               }
-              rows.add(row)
             }
-            cur = io.readPacket().data
+            rows.add(row)
           }
-          DbQueryResult(columns, rows, elapsedMs = elapsed)
+          cur = io.readPacket().data
         }
+        DbQueryResult(columns, rows, elapsedMs = elapsed)
       }
     }
   }
 
-  private fun <T> open(config: DbConnectionConfig, password: String, block: (PacketIo) -> T): T {
+  private fun <T> open(config: DbConnectionConfig, password: String, countMatchedRows: Boolean = false, block: (PacketIo) -> T): T {
     val rawSocket = Socket()
     rawSocket.connect(InetSocketAddress(config.host, config.port), CONNECT_TIMEOUT_MS)
     rawSocket.soTimeout = READ_TIMEOUT_MS
@@ -128,7 +200,7 @@ class MysqlWireClient : DbClient {
 
       val clientSsl = 0x00000800
       val caps = 0x00000200 or 0x00008000 or 0x00080000 or (if (config.database.isNotBlank()) 0x00000008 else 0) or
-        (if (config.useTls) clientSsl else 0)
+        (if (config.useTls) clientSsl else 0) or (if (countMatchedRows) 0x00000002 else 0)
       var seq = handshake.seq + 1
       if (config.useTls) {
         if ((serverCaps and clientSsl) == 0) error("MySQL server does not support TLS")
@@ -142,6 +214,7 @@ class MysqlWireClient : DbClient {
         io = PacketIo(BufferedInputStream(activeSocket.getInputStream()), BufferedOutputStream(activeSocket.getOutputStream()))
       }
 
+      var scrambleInUse = scramble
       val authResp = if (password.isEmpty()) ByteArray(0) else computeAuth(pluginName, password, scramble)
       val out = ByteArrayOutputStream()
       writeLe32(out, caps)
@@ -172,9 +245,18 @@ class MysqlWireClient : DbClient {
             // caching_sha2_password fast auth / full auth
             if (d.size >= 2 && d[1].toInt() == 3) continue // Fast auth success, read OK next
             if (d.size >= 2 && d[1].toInt() == 4) {
-              // Full auth requires TLS or RSA; send cleartext only over TLS
-              if (!config.useTls) error("MySQL caching_sha2_password full auth requires TLS enabled")
-              io.writePacket(password.toByteArray(StandardCharsets.UTF_8) + byteArrayOf(0), seq)
+              val secret = password.toByteArray(StandardCharsets.UTF_8) + byteArrayOf(0)
+              if (config.useTls) {
+                io.writePacket(secret, seq)
+              }
+              else {
+                // Without TLS nobody can prove who sent the key, so the exchange is only for a server on this machine.
+                if (!rawSocket.inetAddress.isLoopbackAddress) error("MySQL caching_sha2_password full auth requires TLS enabled")
+                io.writePacket(byteArrayOf(0x02), seq)
+                val keyPacket = io.readPacket()
+                if (keyPacket.data.firstOrNull() != 0x01.toByte()) error("MySQL sent no public key for the password")
+                io.writePacket(encryptPassword(secret, scrambleInUse, String(keyPacket.data, 1, keyPacket.data.size - 1, StandardCharsets.US_ASCII)), keyPacket.seq + 1)
+              }
             }
           }
           0xFE -> {
@@ -184,6 +266,7 @@ class MysqlWireClient : DbClient {
             val scrambleStart = newPluginEnd + 1
             val newScrambleEnd = d.indexOfZero(scrambleStart)
             val newScramble = if (scrambleStart <= newScrambleEnd) d.copyOfRange(scrambleStart, newScrambleEnd) else ByteArray(0)
+            scrambleInUse = newScramble
             io.writePacket(computeAuth(newPlugin, password, newScramble), seq)
           }
         }
@@ -193,6 +276,13 @@ class MysqlWireClient : DbClient {
     } finally {
       runCatching { activeSocket.close() }
     }
+  }
+
+  private fun encryptPassword(secret: ByteArray, scramble: ByteArray, publicKeyPem: String): ByteArray {
+    val masked = ByteArray(secret.size) { (secret[it].toInt() xor scramble[it % scramble.size].toInt()).toByte() }
+    val encoded = publicKeyPem.lines().filterNot { it.startsWith("-----") }.joinToString("") { it.trim() }
+    val key = KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(Base64.getDecoder().decode(encoded)))
+    return Cipher.getInstance("RSA/ECB/OAEPWithSHA-1AndMGF1Padding").apply { init(Cipher.ENCRYPT_MODE, key) }.doFinal(masked)
   }
 
   private fun computeAuth(plugin: String, password: String, scramble: ByteArray): ByteArray {

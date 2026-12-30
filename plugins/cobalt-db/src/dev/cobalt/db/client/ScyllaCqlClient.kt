@@ -2,10 +2,13 @@ package dev.cobalt.db.client
 
 import dev.cobalt.db.model.CONNECT_TIMEOUT_MS
 import dev.cobalt.db.model.DbClient
+import dev.cobalt.db.model.DbColumn
 import dev.cobalt.db.model.DbConnectionConfig
+import dev.cobalt.db.model.DbItem
 import dev.cobalt.db.model.DbQueryResult
 import dev.cobalt.db.model.MAX_RESULT_ROWS
 import dev.cobalt.db.model.READ_TIMEOUT_MS
+import dev.cobalt.db.model.firstColumn
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
@@ -15,7 +18,6 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
-import java.util.UUID
 
 private const val MAX_TYPE_DEPTH = 64
 private const val MAX_COLUMNS = 32_768
@@ -25,24 +27,25 @@ private const val MAX_COLUMNS = 32_768
  * Supports STARTUP, PLAIN SASL authentication, TLS, and QUERY / ROWS decoding.
  */
 class ScyllaCqlClient : DbClient {
-  override fun listItems(config: DbConnectionConfig, password: String): List<String> {
-    val ks = config.database.trim()
-    val query = if (ks.isNotEmpty()) {
-      val escaped = ks.replace("'", "''")
-      "SELECT table_name FROM system_schema.tables WHERE keyspace_name = '$escaped' LIMIT 200;"
-    } else {
-      "SELECT keyspace_name, table_name FROM system_schema.tables LIMIT 200;"
-    }
-    val result = execute(config, password, query)
-    return result.rows.map { row ->
-      if (row.size >= 2) "${row[0]}.${row[1]}" else row.firstOrNull().orEmpty()
-    }.filter(String::isNotEmpty)
+  override fun listDatabases(config: DbConnectionConfig, password: String): List<String> =
+    execute(config, password, "SELECT keyspace_name FROM system_schema.keyspaces").firstColumn().sorted()
+
+  override fun listItems(config: DbConnectionConfig, password: String): List<DbItem> {
+    val keyspace = config.database.trim().replace("'", "''")
+    val tables = execute(config, password, "SELECT table_name FROM system_schema.tables WHERE keyspace_name = '$keyspace'").firstColumn()
+    val views = execute(config, password, "SELECT view_name FROM system_schema.views WHERE keyspace_name = '$keyspace'").firstColumn()
+    return (tables.map { DbItem(it) } + views.map { DbItem(it, isView = true) }).sortedBy { it.name }
   }
 
-  override fun defaultQueryForItem(config: DbConnectionConfig, item: String): String {
-    val qualified = if ('.' in item) item else "${config.database.ifBlank { "system" }}.$item"
-    return "SELECT * FROM $qualified LIMIT 50;"
+  override fun listColumns(config: DbConnectionConfig, password: String, item: String): List<DbColumn> {
+    val keyspace = config.database.trim().replace("'", "''")
+    val table = item.replace("'", "''")
+    return execute(config, password, "SELECT column_name, type FROM system_schema.columns WHERE keyspace_name = '$keyspace' AND table_name = '$table'")
+      .rows.map { (name, type) -> DbColumn(name.orEmpty(), type.orEmpty()) }
   }
+
+  override fun defaultQueryForItem(config: DbConnectionConfig, item: String): String =
+    "SELECT * FROM ${quoteCql(config.database.ifBlank { "system" })}.${quoteCql(item)} LIMIT 50;"
 
   override fun execute(config: DbConnectionConfig, password: String, query: String): DbQueryResult {
     val start = System.nanoTime()
@@ -150,7 +153,7 @@ class ScyllaCqlClient : DbClient {
       }
     }
     val columns = ArrayList<String>(colCount)
-    val typeIds = ArrayList<Int>(colCount)
+    val types = ArrayList<CqlType>(colCount)
     if (!noMetadata) {
       if (globalTablesSpec) {
         readShortString(bb) // keyspace
@@ -162,31 +165,31 @@ class ScyllaCqlClient : DbClient {
           readShortString(bb) // table
         }
         columns.add(readShortString(bb))
-        typeIds.add(readTypeCode(bb))
+        types.add(readType(bb))
       }
     } else {
       repeat(colCount) {
         columns.add("col_$it")
-        typeIds.add(0x000D) // varchar fallback
+        types.add(CqlType(0x000D)) // varchar fallback
       }
     }
     if (bb.remaining() < 4) error("Truncated CQL row count")
     val rowCount = bb.int
     if (rowCount < 0) error("Invalid CQL row count: $rowCount")
     if (colCount == 0 && rowCount > MAX_RESULT_ROWS) error("Invalid CQL row count: $rowCount")
-    val rows = mutableListOf<List<String>>()
+    val rows = mutableListOf<List<String?>>()
     repeat(rowCount) {
-      val row = ArrayList<String>(colCount)
+      val row = ArrayList<String?>(colCount)
       for (c in 0 until colCount) {
         if (bb.remaining() < 4) error("Truncated CQL cell length")
         val len = bb.int
         if (len < 0) {
-          row.add("NULL")
+          row.add(null)
         } else {
           if (len > bb.remaining()) error("Truncated CQL cell value")
           val bytes = ByteArray(len)
           bb.get(bytes)
-          row.add(formatCell(typeIds[c], bytes))
+          row.add(cqlText(types[c], bytes))
         }
       }
       if (rows.size < MAX_RESULT_ROWS) rows.add(row)
@@ -195,43 +198,26 @@ class ScyllaCqlClient : DbClient {
   }
 
   /** CQL types nest. The server controls the depth, so a limit keeps the recursion off the end of the stack. */
-  private fun readTypeCode(bb: ByteBuffer, depth: Int = 0): Int {
+  private fun readType(bb: ByteBuffer, depth: Int = 0): CqlType {
     if (depth > MAX_TYPE_DEPTH) error("CQL type nests too deep")
     val code = bb.short.toInt() and 0xFFFF
-    when (code) {
-      0x0000 -> readShortString(bb) // custom
-      0x0020, 0x0022 -> readTypeCode(bb, depth + 1) // list, set
-      0x0021 -> { readTypeCode(bb, depth + 1); readTypeCode(bb, depth + 1) } // map
+    return when (code) {
+      0x0000 -> { // custom
+        readShortString(bb)
+        CqlType(code)
+      }
+      0x0020, 0x0022 -> CqlType(code, listOf(readType(bb, depth + 1))) // list, set
+      0x0021 -> CqlType(code, listOf(readType(bb, depth + 1), readType(bb, depth + 1))) // map
       0x0030 -> { // UDT
-        readShortString(bb); readShortString(bb)
-        val n = bb.short.toInt() and 0xFFFF
-        repeat(n) { readShortString(bb); readTypeCode(bb, depth + 1) }
+        readShortString(bb)
+        readShortString(bb)
+        val fields = List(bb.short.toInt() and 0xFFFF) { readShortString(bb) to readType(bb, depth + 1) }
+        CqlType(code, fields.map { it.second }, fields.map { it.first })
       }
-      0x0031 -> { // tuple
-        val n = bb.short.toInt() and 0xFFFF
-        repeat(n) { readTypeCode(bb, depth + 1) }
-      }
+      0x0031 -> CqlType(code, List(bb.short.toInt() and 0xFFFF) { readType(bb, depth + 1) }) // tuple
+      else -> CqlType(code)
     }
-    return code
   }
-
-  private fun formatCell(typeId: Int, bytes: ByteArray): String = runCatching {
-    when (typeId) {
-      0x0001, 0x000A, 0x000D -> String(bytes, StandardCharsets.UTF_8) // ascii, text, varchar
-      0x0002, 0x0005, 0x000B -> ByteBuffer.wrap(bytes).long.toString() // bigint, counter, timestamp
-      0x0004 -> (bytes[0].toInt() != 0).toString() // boolean
-      0x0007 -> ByteBuffer.wrap(bytes).double.toString() // double
-      0x0008 -> ByteBuffer.wrap(bytes).float.toString() // float
-      0x0009 -> ByteBuffer.wrap(bytes).int.toString() // int
-      0x000C, 0x000F -> { // uuid, timeuuid
-        val bb = ByteBuffer.wrap(bytes)
-        UUID(bb.long, bb.long).toString()
-      }
-      0x0013 -> ByteBuffer.wrap(bytes).short.toString() // smallint
-      0x0014 -> bytes[0].toString() // tinyint
-      else -> "0x" + bytes.joinToString("") { "%02x".format(it) }
-    }
-  }.getOrElse { "0x" + bytes.joinToString("") { "%02x".format(it) } }
 
   private fun writeFrame(output: DataOutputStream, opcode: Int, body: ByteArray) {
     output.writeByte(0x04) // request v4
@@ -251,7 +237,11 @@ class ScyllaCqlClient : DbClient {
     if (len < 0 || len > 64 * 1024 * 1024) error("Invalid CQL frame length: $len")
     val body = input.readNBytes(len)
     if (body.size < len) error("Truncated CQL frame")
-    return op to body
+    val flags = hdr[1].toInt()
+    val bb = ByteBuffer.wrap(body)
+    if ((flags and 0x02) != 0) bb.position(16) // trace id
+    if ((flags and 0x08) != 0) repeat(bb.short.toInt() and 0xFFFF) { readShortString(bb) } // warnings
+    return op to body.copyOfRange(bb.position(), body.size)
   }
 
   private fun parseError(payload: ByteArray): String {
