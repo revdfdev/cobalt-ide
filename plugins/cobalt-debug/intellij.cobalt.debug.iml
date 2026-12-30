@@ -24,6 +24,7 @@
     <orderEntry type="module" module-name="intellij.platform.execution" />
     <orderEntry type="module" module-name="intellij.platform.consoleView" />
     <orderEntry type="module" module-name="intellij.platform.debugger" />
+    <orderEntry type="module" module-name="intellij.platform.concurrency" />
     <orderEntry type="module" module-name="intellij.libraries.eclipse.lsp4j.debug" />
     <orderEntry type="module" module-name="intellij.libraries.eclipse.lsp4j.jsonrpc.debug" />
     <orderEntry type="module" module-name="intellij.libraries.eclipse.lsp4j.jsonrpc" />
