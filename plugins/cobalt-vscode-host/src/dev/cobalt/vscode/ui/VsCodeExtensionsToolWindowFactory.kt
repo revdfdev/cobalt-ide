@@ -275,8 +275,12 @@ private class VsCodeExtensionsPanel(private val project: Project) : JBPanel<VsCo
     indicator.text = CobaltVsCodeBundle.message("vscode.progress.installing", name)
     indicator.text2 = ""
     var windows = emptyList<VsCodeHostService>()
-    val installed = VsCodeExtensionStore.installVsix(file, indicator) { id -> windows = VsCodeHostService.stopInAllWindows(id) }
-    windows.forEach { it.startWithProject(installed) }
+    var isUpdate = false
+    val installed = VsCodeExtensionStore.installVsix(file, indicator) { id ->
+      isUpdate = VsCodeExtensionStore.listInstalled().any { it.id == id }
+      windows = VsCodeHostService.stopInAllWindows(id)
+    }
+    VsCodeHostService.startAfterInstallation(installed, isUpdate, windows)
     return installed
   }
 

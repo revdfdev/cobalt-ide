@@ -10,12 +10,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-/** Starts the installed extensions when a project opens. An extension runs code, so this needs a trusted project. */
+/** An extension runs code, so it starts by itself only in a trusted project. */
+internal fun startsExtensions(project: Project): Boolean =
+  !WelcomeScreenProjectProvider.isWelcomeScreenProject(project) && TrustedProjects.isProjectTrusted(project)
+
+/** Starts the installed extensions when a project opens. */
 internal class ExtensionAutoStartActivity : ProjectActivity {
   override suspend fun execute(project: Project) {
     val application = ApplicationManager.getApplication()
     if (application.isHeadlessEnvironment || application.isUnitTestMode) return
-    if (WelcomeScreenProjectProvider.isWelcomeScreenProject(project) || !TrustedProjects.isProjectTrusted(project)) return
+    if (!startsExtensions(project)) return
     withContext(Dispatchers.IO) {
       val service = VsCodeHostService.getInstance(project)
       for (extension in VsCodeExtensionStore.listInstalled()) {

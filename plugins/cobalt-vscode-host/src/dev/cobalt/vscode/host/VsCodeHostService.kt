@@ -263,5 +263,18 @@ internal class VsCodeHostService(private val project: Project) : Disposable {
       ProjectManager.getInstance().openProjects
         .mapNotNull { it.serviceIfCreated<VsCodeHostService>() }
         .filter { it.hosts[extensionId]?.stop(waitsForExit = true) == true }
+
+    /**
+     * Starts the installed extension in all open projects, and again in the windows where it ran.
+     * After an update, it stays stopped where the user stopped it. After a new installation, it starts there too.
+     */
+    @RequiresBackgroundThread
+    fun startAfterInstallation(extension: InstalledVsCodeExtension, isUpdate: Boolean, windowsWhereItRan: List<VsCodeHostService>) {
+      val openWindows = ProjectManager.getInstance().openProjects.filter(::startsExtensions).map(::getInstance)
+      for (service in (openWindows + windowsWhereItRan).distinct()) {
+        if (!isUpdate) StoppedExtensions.getInstance(service.project).setStopped(extension.id, false)
+        service.startWithProject(extension)
+      }
+    }
   }
 }
