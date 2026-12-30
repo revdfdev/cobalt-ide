@@ -8,7 +8,9 @@ import java.net.http.HttpResponse
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
+import java.security.MessageDigest
 import java.time.Duration
+import java.util.HexFormat
 
 data class OpenVsxExtension(
   val namespace: String,
@@ -29,6 +31,7 @@ object OpenVsxClient {
     .connectTimeout(Duration.ofSeconds(10))
     .followRedirects(HttpClient.Redirect.NORMAL)
     .build()
+  private val SHA256_HEX = Regex("[0-9a-f]{64}")
 
   fun search(query: String, size: Int = 20): List<OpenVsxExtension> {
     val encoded = URLEncoder.encode(query.trim(), StandardCharsets.UTF_8)
@@ -41,18 +44,59 @@ object OpenVsxClient {
     return parseSearchResults(resp.body())
   }
 
+  /** Downloads the package and checks it against the SHA-256 that Open VSX publishes for it, if one exists. */
   fun downloadVsix(ext: OpenVsxExtension): Path {
-    val url = ext.downloadUrl.ifBlank {
-      "$BASE_URL/${ext.namespace}/${ext.name}/${ext.version}/file/${ext.namespace}.${ext.name}-${ext.version}.vsix"
+    val fileBase = "$BASE_URL/${ext.namespace}/${ext.name}/${ext.version}/file/${ext.namespace}.${ext.name}-${ext.version}"
+    val uri = URI.create(ext.downloadUrl.ifBlank { "$fileBase.vsix" })
+    if (uri.scheme != "https") {
+      error("Open VSX download refused: the address is not HTTPS")
     }
-    val req = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(60)).GET().build()
+    val req = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(60)).GET().build()
     val tmp = Files.createTempFile("cobalt-openvsx-", ".vsix")
-    val resp = httpClient.send(req, HttpResponse.BodyHandlers.ofFile(tmp))
-    if (resp.statusCode() !in 200..299) {
-      runCatching { Files.deleteIfExists(tmp) }
-      error("Open VSX download failed: HTTP ${resp.statusCode()}")
+    var verified = false
+    try {
+      val resp = httpClient.send(req, HttpResponse.BodyHandlers.ofFile(tmp))
+      if (resp.statusCode() !in 200..299) {
+        error("Open VSX download failed: HTTP ${resp.statusCode()}")
+      }
+      val expected = publishedSha256("$fileBase.sha256")
+      if (expected != null && !MessageDigest.isEqual(expected.toByteArray(), sha256Hex(tmp).toByteArray())) {
+        error("Open VSX download refused: the SHA-256 does not match")
+      }
+      verified = true
+      return tmp
     }
-    return tmp
+    finally {
+      if (!verified) runCatching { Files.deleteIfExists(tmp) }
+    }
+  }
+
+  /** Older packages have no published hash. Then the result is null, and only HTTPS protects the download. */
+  private fun publishedSha256(url: String): String? {
+    val req = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(20)).GET().build()
+    val resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+    if (resp.statusCode() == 404) return null
+    if (resp.statusCode() !in 200..299) {
+      error("Open VSX hash download failed: HTTP ${resp.statusCode()}")
+    }
+    val hash = resp.body().trim().substringBefore(' ').lowercase()
+    if (!SHA256_HEX.matches(hash)) {
+      error("Open VSX hash download failed: the hash is not SHA-256")
+    }
+    return hash
+  }
+
+  private fun sha256Hex(file: Path): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    Files.newInputStream(file).use { input ->
+      val buffer = ByteArray(64 * 1024)
+      while (true) {
+        val count = input.read(buffer)
+        if (count < 0) break
+        digest.update(buffer, 0, count)
+      }
+    }
+    return HexFormat.of().formatHex(digest.digest())
   }
 
   private fun parseSearchResults(json: String): List<OpenVsxExtension> {

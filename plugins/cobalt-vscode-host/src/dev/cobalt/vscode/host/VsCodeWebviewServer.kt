@@ -40,6 +40,8 @@ internal class VsCodeWebviewServer(private val rootDir: Path) : AutoCloseable {
         val bytes = Files.readAllBytes(target)
         exchange.responseHeaders.add("Content-Type", mimeType(target.fileName.toString()))
         exchange.responseHeaders.add("Access-Control-Allow-Origin", "*")
+        exchange.responseHeaders.add("Referrer-Policy", "no-referrer")
+        exchange.responseHeaders.add("X-Content-Type-Options", "nosniff")
         exchange.sendResponseHeaders(200, if (exchange.requestMethod == "HEAD") -1 else bytes.size.toLong())
         if (exchange.requestMethod == "GET") {
           exchange.responseBody.use { it.write(bytes) }

@@ -4,7 +4,6 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParseException
 import com.google.gson.JsonParser
-import com.google.gson.JsonPrimitive
 import com.intellij.credentialStore.CredentialAttributes
 import com.intellij.credentialStore.Credentials
 import com.intellij.credentialStore.generateServiceName
@@ -116,8 +115,20 @@ class VsCodeHostRunner(
     onLog(CobaltVsCodeBundle.message("vscode.status.running", ext.displayName, Path.of(runtime).fileName.toString()))
   }
 
+  /** The webview page can run any script, so [messageJson] is untrusted. It must be one JSON value, not raw text. */
   fun sendWebviewMessage(viewId: String, messageJson: String) {
-    sendRaw("""{"type":"webviewMessage","viewId":${JsonPrimitive(viewId)},"message":$messageJson}""")
+    val message = try {
+      JsonParser.parseString(messageJson)
+    }
+    catch (ex: JsonParseException) {
+      LOG.debug("Dropped a webview message that is not JSON", ex)
+      return
+    }
+    val envelope = JsonObject()
+    envelope.addProperty("type", "webviewMessage")
+    envelope.addProperty("viewId", viewId)
+    envelope.add("message", message)
+    sendRaw(envelope.toString())
   }
 
   fun stop() {
