@@ -53,7 +53,7 @@ Push `origin/master` (13 commits including icons, themes, LSP semantic tokens, `
 - Upstream sync cadence: merge from `JetBrains/intellij-community` **monthly** or on each **IntelliJ Community release**; after each merge, update `android_ref` in `.github/workflows/Cobalt.yml`, re-check `cobaltRemovedPlugins` in `CobaltProperties.kt`, and run `Cobalt.yml` green before adding features.
 - `cobalt-debug` is one DAP client on the platform library `lsp4j.debug` and the XDebugger UI, with Delve, `lldb-dap`, GDB and `js-debug` found on the PATH or in Settings. Microsoft's C++ adapter is not used because its license limits it to VS Code. MSVC builds show STL containers as raw fields because LLDB reads no `.natvis` files.
 - After `cobalt-debug`, no new feature starts for one week. Only fixes go in.
-- Release versioning: public tag **`cobalt/v0.1.0`** (moving to `v1.0.0` after signing + Apache 2.0 `LICENSE.txt` swap); internal `CobaltApplicationInfo.xml` keeps `2027.1` / `CB-271` to track the IntelliJ base.
+- Release versioning: public tag **`cobalt/v0.0.1`** (moving to `v1.0.0` after signing + Apache 2.0 `LICENSE.txt` swap); internal `CobaltApplicationInfo.xml` keeps `2027.1` / `CB-271` to track the IntelliJ base.
 
 ## Risks
 - Removing a bundled plugin that a kept plugin depends on can fail plugin verification or startup → handled in slice 2 by CI verification of `Cobalt.yml`.

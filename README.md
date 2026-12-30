@@ -11,12 +11,16 @@
 
 <p align="center">
   <a href="https://github.com/revdfdev/cobalt-ide/actions/workflows/Cobalt.yml"><img src="https://img.shields.io/github/actions/workflow/status/revdfdev/cobalt-ide/Cobalt.yml?branch=master&label=build&color=22c55e" alt="Build Status" /></a>
-  <img src="https://img.shields.io/badge/version-v0.1.0-3b82f6" alt="Version v0.1.0" />
+  <img src="https://img.shields.io/badge/version-v0.0.1-3b82f6" alt="Version v0.0.1" />
   <img src="https://img.shields.io/badge/license-Apache%202.0-22c55e" alt="License Apache 2.0" />
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-f97316" alt="Platforms" />
   <img src="https://img.shields.io/badge/LSP-semantic%20tokens-2563eb" alt="LSP Semantic Tokens" />
   <img src="https://img.shields.io/badge/extensions-Open%20VSX-f59e0b" alt="Open VSX" />
   <img src="https://img.shields.io/badge/databases-9%20engines-10b981" alt="9 Database Engines" />
+</p>
+
+<p align="center">
+  <a href="https://www.opensourcealternatives.to"><img src="https://www.opensourcealternatives.to/badge-osa.svg" alt="As seen on Open Source Alternatives" /></a>
 </p>
 
 <p align="center">
@@ -52,12 +56,12 @@ Platform engineers do not live in one language, one repo, or one database. In a 
 | Capability | Status | What you get |
 |---|---|---|
 | **Polyglot Languages + LSP** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Native lexer/parser/highlighting + LSP **semantic tokens** for Go, Rust, Erlang, OCaml, C/C++, and full Web/Node, plus upstream Java/Kotlin. |
-| **Cobalt AI Sidebar** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Right-sidebar tabs for **Claude Code** (`claude`), **Antigravity** (`agy`), and **Codex** (`codex`) with real interactive terminal TUIs and quick prompt runner. |
+| **AI Accounts per Window** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Each window can use its own **Claude** and **Antigravity** account in the OSS AI Host. The status bar shows and switches the accounts. |
 | **OSS AI Host (Open VSX)** | ![Beta](https://img.shields.io/badge/status-beta-f97316) | Search and install Open VSX / local `.vsix` extensions. Runs on **Bun** (Node fallback) over JSON-RPC with JCEF webviews and a tokenized `127.0.0.1` asset server. |
-| **Cobalt DB (9 Engines)** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Multi-tab query workbench, syntax highlighting, history, bookmarks, pagination, Grid/JSON view, CSV/JSON export, URI paste, and OS keychain passwords. |
-| **Cobalt Workspace** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | VS Code-style multi-folder `.cobalt-workspace` projects. Add/remove folders from anywhere without deleting files or polluting attached repos. |
+| **Cobalt DB (9 Engines)** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Explorer tree, data tabs and query consoles in the editor, MongoDB document editing, SQL table editing, create and drop, built-in database shells, history, saved queries, CSV/JSON export, and OS keychain passwords. |
+| **Cobalt Workspace** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | VS Code-style multi-folder `.cobalt-workspace` projects. Add/remove folders from anywhere without deleting files or polluting attached repos. **New Window** opens a welcome page with the recent projects next to the open windows. |
 | **Cobalt Git (`gitui`)** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Opens `gitui` in the embedded terminal for every workspace repo. The bundled Git plugin stays for users who prefer a UI. The GitHub and GitLab plugins are not bundled. |
-| **Cobalt Run (4-field UI)** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Auto-detects `go.mod`, `Cargo.toml`, `rebar.config`, `package.json`, `dune-project`, `CMakeLists.txt`, and `Makefile`. Action picker, live preview, directory, collapsed Args/Env. |
+| **Cobalt Run** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Auto-detects `go.mod`, `Cargo.toml`, `rebar.config`, `package.json`, `dune-project`, `CMakeLists.txt`, and `Makefile`. Adds the detected commands as run configurations, so the toolbar **Run** button works at first open. Output goes to the standard Run window. |
 | **Cobalt Themes & Icons** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | **Cobalt Two-Tone** (dark slate chrome + light off-white editor) & **Cobalt Obsidian** (midnight-cobalt dark), plus faceted prism icons on Linux, Windows, and macOS. |
 | **DAP Debugger (`cobalt-debug`)** | ![Beta](https://img.shields.io/badge/status-beta-f97316) | The **Cobalt Debug** run configuration debugs Go (`dlv dap`), Rust/C/C++ (`lldb-dap`), C/C++ (GDB 14+), and Node.js (`js-debug`) in the IDE debugger. Breakpoints, conditions, log points, stepping, threads, variables, watches, and attach to a process. Rust values show through the rustup LLDB formatters. |
 
@@ -88,21 +92,35 @@ Every engine runs in pure Kotlin (plus bundled SQLite JDBC), stores passwords ex
 | **SQLite** | Bundled JDBC | Local file browser, SQL console, table listing |
 | **PostgreSQL** | Wire v3 (TCP/TLS) | `SSLRequest`, cleartext, MD5, `SCRAM-SHA-256` |
 | **MySQL** | Protocol v10 (TCP/TLS) | `CLIENT_SSL` upgrade, `mysql_native_password`, `caching_sha2_password` |
-| **MongoDB** | `OP_MSG` + BSON | `DEFAULT`, `SCRAM-SHA-256`, `SCRAM-SHA-1`, `NONE`, `authSource`, `Decimal128`, `Regex` |
+| **MongoDB** | `OP_MSG` + BSON | `DEFAULT`, `SCRAM-SHA-256`, `SCRAM-SHA-1`, `NONE`, `authSource`, `mongodb+srv` addresses, `Decimal128`, `Regex` |
 | **Redis / DragonflyDB** | RESP2 (TCP/TLS) | Password-only (`requirepass`) & ACL auth, **strictly `SCAN`-based** (`KEYS` blocked) |
 | **ClickHouse** | HTTP / HTTPS | `X-ClickHouse-User` / `X-ClickHouse-Key`, auto `FORMAT TSVWithNames` |
 | **ScyllaDB / Cassandra** | CQL Binary v4 (TCP/TLS) | `PLAIN` SASL auth, `system_schema.tables` browser, typed `ROWS` decoding |
 | **Typesense** | REST HTTP / HTTPS | `X-TYPESENSE-API-KEY`, depth-aware collection list, JSON runner |
 | **Elasticsearch** | REST HTTP / HTTPS | Basic Auth & `ApiKey`, `/_cat/indices` browser, JSON runner |
 
-**Full Query Workbench:** multiple closeable query tabs (`+ Tab`), theme-aware syntax highlighting (SQL, JSON, CQL, Redis), persisted query history (50/connection), named saved queries with delete, configurable page size (`50 / 100 / 250 / 500`) + Prev/Next pagination, Grid + JSON/Text tabs, and Copy/Export CSV & JSON.
+**Explorer:** a tree of connections, databases, tables and columns in the side panel, with a filter and a context menu. A double-click opens the data in an editor tab. The menu also creates and drops databases, tables and collections. Each drop asks first and names the server.
+
+**MongoDB collection page:** Documents (filter, projection, sort, and list, JSON or table view), Aggregations, Schema and Indexes. Filters accept shell syntax such as `ObjectId()`, `ISODate()` and `/regex/`. You can insert, edit, clone and delete documents. An edit writes only the changed fields, and only if nobody changed them in the meantime.
+
+**SQL table page:** `WHERE` and `ORDER BY` fields above the data, with pages of `50 / 100 / 250 / 500` rows. In SQLite, PostgreSQL and MySQL you can edit cells, and add or delete rows. **Submit** saves all changes or none, and refuses a row that someone else changed. **Revert** drops the changes. A view, or a table without a primary key, is read-only.
+
+**Query console:** syntax highlighting, query history (50 per connection), saved queries, Grid and JSON/Text views, and Copy/Export as CSV or JSON.
+
+**Shell:** the command line client of the product opens below the data or in its own tab, connected to the same database: `mongosh`, `psql`, `mysql`, `sqlite3`, `redis-cli`, `clickhouse-client` or `cqlsh`. The client must be on your `PATH`. `cqlsh` asks for the password. `clickhouse-client` uses the native port `9000`, or `9440` with TLS.
 
 ---
 
 ## AI & Open VSX Host
 
-- **`Cobalt AI` (right sidebar):** native tabs for **Claude Code** (`claude`), **Antigravity** (`agy`), and **Codex** (`codex`). Click **Open Interactive Terminal** for full-color interactive TUIs in the active project root, or use the quick prompt runner (`Ctrl+Enter`).
-- **`OSS AI Host` (right sidebar):** searches and installs extensions directly from **[Open VSX Registry](https://open-vsx.org)** (or local `.vsix` files with Zip Slip protection and a 256 MB cap). Runs entrypoints on **Bun** (with **Node** fallback) over JSON-RPC and mounts webviews in JCEF with a tokenized loopback asset server.
+- **`VSIX Extensions` (right sidebar):** searches and installs extensions from **[Open VSX Registry](https://open-vsx.org)** or from local `.vsix` files. It shows the progress, and has Zip Slip protection and a 2 GB unpack cap.
+- **`OSS AI Host` (right sidebar):** shows the views of the extension that runs. Runs entrypoints on **Bun** (with **Node** fallback) over JSON-RPC and mounts webviews in JCEF with a tokenized loopback asset server.
+
+**One AI account per window:** the status bar shows the Claude and Antigravity accounts of the window. Click it to switch, add or remove an account. When you open a project next to another window for the first time, Cobalt asks if it uses the same accounts or a different account. Each project remembers its choice.
+
+- **Claude:** the account applies to the Claude Code extension and new terminals. The accounts share chats, settings and skills. On Windows, this needs the permission to create links.
+- **Antigravity:** the account applies to the Antigravity extension. Each account has its own chats and settings. The extension runs with the account folder as its home folder, with links to your other home files. An `agy` command in a terminal uses the default login.
+- **Storage:** an added account has its own folder in `~/.cobalt/accounts`. You sign in once per account: Claude in a terminal, Antigravity on the page of the extension.
 
 ---
 
@@ -116,18 +134,19 @@ Every engine runs in pure Kotlin (plus bundled SQLite JDBC), stores passwords ex
 | Git on huge repos | Slow built-in VCS | **`gitui` in embedded terminal** |
 | 9 databases (SQL, NoSQL, Search, Cache) | Compass + DBeaver + Redis Insight + curl | **Built-in `cobalt-db` workbench** |
 | Running services/scripts | 15-field Edit Configurations | **4-field `Cobalt Run` panel** |
-| Claude Code / Antigravity / Codex | Paid AI subscription or external terminals | **Right-sidebar TUIs + `OSS AI Host`** |
+| Claude Code / Antigravity | Paid AI subscription or external terminals | **`OSS AI Host`, one account per window** |
 | WebP support | Often removed in custom builds | **`intellij.webp` kept** |
 
 ---
 
 ## Where to Find Everything in the UI
 
-- **Right sidebar:** `Cobalt AI` · `OSS AI Host` · `Cobalt DB`
+- **Right sidebar:** `VSIX Extensions` · `OSS AI Host` · `Cobalt DB`
 - **Left sidebar:** `Project` · `Cobalt Git`
 - **Bottom bar:** `Cobalt Run`
 - **Debugging:** `Run → Edit Configurations… → + → Cobalt Debug` · `Settings → Tools → Cobalt Debuggers`
-- **Menus:** `File → Add Folder to Workspace…` · `Open Workspace…` · `Save Workspace As…` · `Tools → Open gitui` · `New → Cobalt Web File`
+- **Status bar:** the AI accounts of the window
+- **Menus:** `File → New Window` · `Add Folder to Workspace…` · `Open Workspace…` · `Save Workspace As…` · `Tools → Open gitui` · `New → Cobalt Web File`
 - **Themes:** `Settings → Appearance → Theme` → **Cobalt Two-Tone** / **Cobalt Obsidian**
 
 ---
@@ -149,7 +168,7 @@ Cobalt connects to open binaries on `PATH` (each overridable via JVM system prop
 | `ocamllsp` | OCaml LSP | `-Dcobalt.ocaml.lsp.path` |
 | `clangd` | C / C++ LSP | `-Dcobalt.cpp.clangd.path` |
 | `gitui` | Git TUI (`Cobalt Git`) | `-Dcobalt.vcs.gitui.path` |
-| `claude` / `agy` / `codex` | Interactive AI CLIs (`Cobalt AI`) | `-Dcobalt.ai.{claude,agy,codex}.path` |
+| `claude` | Sign-in of an added Claude account | `-Dcobalt.ai.claude.path` |
 | `bun` or `node` | Extension host runtime (`OSS AI Host`) | `-Dcobalt.vscode.runtime.path` |
 | `dlv` | Go debugger (`Cobalt Debug`) | `Settings → Tools → Cobalt Debuggers` |
 | `lldb-dap` (LLVM 18+) | Rust / C / C++ debugger (`Cobalt Debug`) | `Settings → Tools → Cobalt Debuggers` |
@@ -162,7 +181,7 @@ Cobalt connects to open binaries on `PATH` (each overridable via JVM system prop
 
 Trigger the **Cobalt IDE** workflow ([`Cobalt.yml`](.github/workflows/Cobalt.yml)) via `workflow_dispatch` or push a tag matching `cobalt/v*`.
 
-- **Release versioning:** tag public releases as **`cobalt/v0.1.0`** (then `v0.2.0`, `v1.0.0`, etc.).
+- **Release versioning:** tag public releases as **`cobalt/v0.0.1`** (then `v0.1.0`, `v1.0.0`, etc.).
 - **Internal build version:** `CobaltApplicationInfo.xml` keeps `2027.1` / `CB-271` to track the underlying IntelliJ Community snapshot.
 - **Upstream sync cadence:** sync from `JetBrains/intellij-community` **once a month** or on each **IntelliJ Community release**:
   1. Merge upstream into `master` (Cobalt's code is isolated in `cobalt-customization/`, `build/cobalt-images/`, `CobaltProperties.kt`, and `plugins/cobalt-*/`).
