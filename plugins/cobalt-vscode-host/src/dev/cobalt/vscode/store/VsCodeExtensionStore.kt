@@ -3,6 +3,7 @@ package dev.cobalt.vscode.store
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.util.io.NioFiles
 import com.intellij.openapi.util.text.StringUtil
@@ -13,6 +14,9 @@ import org.apache.commons.compress.archivers.zip.ZipFile
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
+import javax.xml.stream.XMLInputFactory
+import javax.xml.stream.XMLStreamConstants
+import javax.xml.stream.XMLStreamException
 
 data class InstalledVsCodeExtension(
   val id: String,
@@ -30,16 +34,18 @@ data class InstalledVsCodeExtension(
  * strict Zip Slip path validation.
  */
 object VsCodeExtensionStore {
+  private val LOG = logger<VsCodeExtensionStore>()
   private val SAFE_ID = Regex("[A-Za-z0-9][A-Za-z0-9_-]*\\.[A-Za-z0-9][A-Za-z0-9._-]*")
   /** Stops an archive that unpacks to a huge size. The Claude Code package holds a native binary and needs about 350 MB. */
   private const val MAX_EXTRACTED_BYTES = 2L * 1024 * 1024 * 1024
+  private const val MAX_MANIFEST_BYTES = 1024 * 1024
+  private val ANY_PLATFORM = setOf("", "undefined", UNIVERSAL_PLATFORM)
   private const val ANY_EXECUTE_BIT = 0b001_001_001
 
   fun extensionsDir(): Path =
     Path.of(System.getProperty("user.home"), ".cobalt", "vscode-extensions")
 
-  fun listInstalled(): List<InstalledVsCodeExtension> {
-    val root = extensionsDir()
+  fun listInstalled(root: Path = extensionsDir()): List<InstalledVsCodeExtension> {
     if (!Files.isDirectory(root)) return emptyList()
     return Files.list(root).use { stream ->
       stream.filter { Files.isDirectory(it) }
@@ -50,8 +56,18 @@ object VsCodeExtensionStore {
     }
   }
 
-  fun installVsix(vsixPath: Path, indicator: ProgressIndicator): InstalledVsCodeExtension {
-    val baseDir = extensionsDir()
+  /**
+   * Refuses a package for a system other than [platform]. `null` means that VS Code has no name for this system.
+   * Calls [beforeReplace] with the extension ID before it replaces the installed files.
+   */
+  fun installVsix(
+    vsixPath: Path,
+    indicator: ProgressIndicator,
+    baseDir: Path = extensionsDir(),
+    platform: String? = currentPlatform(),
+    beforeReplace: (String) -> Unit = {},
+  ): InstalledVsCodeExtension {
+    checkPlatform(vsixPath, platform)
     Files.createDirectories(baseDir)
     val staging = Files.createTempDirectory(baseDir, "staging-")
     try {
@@ -65,12 +81,54 @@ object VsCodeExtensionStore {
       // The ID becomes the name of a folder that is deleted first, so an ID such as ".." must not get here.
       if (!SAFE_ID.matches(meta.id)) error(CobaltVsCodeBundle.message("vscode.error.invalid.id", meta.id))
       val target = baseDir.resolve(meta.id)
+      beforeReplace(meta.id)
       deleteRecursively(target)
       Files.move(extDir, target)
       return parsePackageJson(Files.readString(target.resolve("package.json"), StandardCharsets.UTF_8), target)
     }
     finally {
       deleteRecursively(staging)
+    }
+  }
+
+  /** A package with native programs is for one system only. On another system, it installs but its programs do not run. */
+  private fun checkPlatform(vsixPath: Path, platform: String?) {
+    val target = readTargetPlatform(vsixPath) ?: return
+    if (platform != null && target != platform) error(CobaltVsCodeBundle.message("vscode.error.wrong.platform", target, platform))
+  }
+
+  /** Returns `null` for a package that names no system or is for all systems. */
+  private fun readTargetPlatform(vsixPath: Path): String? {
+    // The builder needs commons-io on the compile classpath.
+    @Suppress("DEPRECATION")
+    val manifest = ZipFile(vsixPath).use { zip ->
+      val entry = zip.getEntry("extension.vsixmanifest") ?: return null
+      zip.getInputStream(entry).use { it.readNBytes(MAX_MANIFEST_BYTES) }
+    }
+    val target = try {
+      identityAttribute(manifest, "TargetPlatform")
+    }
+    catch (e: XMLStreamException) {
+      LOG.warn("Cannot read the manifest of $vsixPath", e)
+      null
+    }
+    return target?.takeIf { it !in ANY_PLATFORM }
+  }
+
+  private fun identityAttribute(manifest: ByteArray, name: String): String? {
+    val factory = XMLInputFactory.newDefaultFactory()
+    // The package is untrusted, so its manifest must not read other files or addresses.
+    factory.setProperty(XMLInputFactory.SUPPORT_DTD, false)
+    factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false)
+    val reader = factory.createXMLStreamReader(manifest.inputStream())
+    try {
+      while (reader.hasNext()) {
+        if (reader.next() == XMLStreamConstants.START_ELEMENT && reader.localName == "Identity") return reader.getAttributeValue(null, name)
+      }
+      return null
+    }
+    finally {
+      reader.close()
     }
   }
 

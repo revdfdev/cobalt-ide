@@ -21,11 +21,13 @@
     <module name="intellij.platform.editor.ui"/>
     <module name="intellij.platform.ide"/>
     <module name="intellij.platform.ide.core"/>
+    <module name="intellij.platform.ide.impl"/>
     <module name="intellij.platform.lang"/>
     <module name="intellij.platform.projectModel"/>
     <module name="intellij.platform.terminal"/>
     <module name="intellij.platform.ui.jcef"/>
     <module name="intellij.platform.util.ui"/>
+    <module name="intellij.platform.welcomeScreen"/>
   </dependencies>
 
   <extensions defaultExtensionNs="com.intellij">
@@ -38,6 +40,7 @@
                 anchor="right"
                 icon="/icons/aiHost.svg"
                 factoryClass="dev.cobalt.vscode.ui.VsCodeHostToolWindowFactory"/>
+    <postStartupActivity implementation="dev.cobalt.vscode.host.ExtensionAutoStartActivity"/>
     <notificationGroup id="Cobalt VS Code Host" displayType="BALLOON"/>
   </extensions>
 

@@ -40,10 +40,15 @@ import java.io.OutputStreamWriter
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import java.util.concurrent.TimeUnit
 
 private val LOG = logger<VsCodeHostRunner>()
 private const val SHUTDOWN_TIMEOUT_SECONDS = 3L
+private const val EXIT_TIMEOUT_MS = 6_000L
+
+/** Several extensions write the same host script. */
+private val SCRIPT_LOCK = Any()
 
 /**
  * Spawns Bun (preferred, matching rscode) or Node as a child process running
@@ -71,6 +76,7 @@ internal class VsCodeHostRunner(
   private var writer: BufferedWriter? = null
   @Volatile
   private var webviewServer: VsCodeWebviewServer? = null
+  private var isDisposed = false
   private val stdoutBuffer = StringBuilder()
 
   /** One thread at a time, so the extension gets the messages in the order that the webview sent them. */
@@ -86,6 +92,7 @@ internal class VsCodeHostRunner(
   @Synchronized
   fun start(ext: InstalledVsCodeExtension) {
     stop()
+    if (isDisposed) return
     val runtime = findRuntime() ?: error(CobaltVsCodeBundle.message("vscode.status.runtime.missing"))
     val hostScript = extractHostScript()
     val server = VsCodeWebviewServer(ext.rootDir)
@@ -156,7 +163,7 @@ internal class VsCodeHostRunner(
   }
 
   @Synchronized
-  fun stop() {
+  fun stop(waitsForExit: Boolean = false) {
     val handler = activeHandler
     activeHandler = null
     // The host deactivates the extension when its input closes. The extension then stops its own child processes.
@@ -166,12 +173,17 @@ internal class VsCodeHostRunner(
       AppExecutorUtil.getAppScheduledExecutorService().schedule({
         if (!handler.isProcessTerminated) handler.destroyProcess()
       }, SHUTDOWN_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+      if (waitsForExit && !handler.waitFor(EXIT_TIMEOUT_MS)) LOG.warn("The extension host did not stop in time")
     }
     runCatching { webviewServer?.close() }
     webviewServer = null
   }
 
-  override fun dispose() = stop()
+  @Synchronized
+  override fun dispose() {
+    isDisposed = true
+    stop()
+  }
 
   private fun sendRaw(jsonLine: String) {
     val w = writer ?: return
@@ -320,9 +332,21 @@ internal class VsCodeHostRunner(
     val dir = Path.of(System.getProperty("user.home"), ".cobalt", "vscode-host")
     Files.createDirectories(dir)
     val script = dir.resolve("cobalt-host.js")
-    val stream = javaClass.classLoader.getResourceAsStream("host/cobalt-host.js")
+    val content = javaClass.classLoader.getResourceAsStream("host/cobalt-host.js")?.use { it.readAllBytes() }
       ?: error("Missing bundled host/cobalt-host.js resource")
-    stream.use { Files.copy(it, script, java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
+    synchronized(SCRIPT_LOCK) {
+      // Another host can read the script at this moment, so it must never see half of the file.
+      if (!Files.isRegularFile(script) || !Files.readAllBytes(script).contentEquals(content)) {
+        val temporary = Files.createTempFile(dir, "cobalt-host", ".tmp")
+        try {
+          Files.write(temporary, content)
+          Files.move(temporary, script, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        }
+        finally {
+          Files.deleteIfExists(temporary)
+        }
+      }
+    }
     return script
   }
 }

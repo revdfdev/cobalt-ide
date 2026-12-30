@@ -113,8 +113,8 @@ Every engine runs in pure Kotlin (plus bundled SQLite JDBC), stores passwords ex
 
 ## AI & Open VSX Host
 
-- **`VSIX Extensions` (right sidebar):** searches and installs extensions from **[Open VSX Registry](https://open-vsx.org)** or from local `.vsix` files. It shows the progress, and has Zip Slip protection and a 2 GB unpack cap.
-- **`OSS AI Host` (right sidebar):** shows the views of the extension that runs. Runs entrypoints on **Bun** (with **Node** fallback) over JSON-RPC and mounts webviews in JCEF with a tokenized loopback asset server.
+- **`VSIX Extensions` (right sidebar):** searches and installs extensions from **[Open VSX Registry](https://open-vsx.org)** or from local `.vsix` files. It shows the progress, continues a download that stops, and has Zip Slip protection and a 2 GB unpack cap. It refuses a `.vsix` file for another system.
+- **`OSS AI Host` (right sidebar):** shows the views of the extensions that run. Each installed extension starts in its own process when you open a trusted project. An extension that you stop stays stopped in that project until you start it again. Runs entrypoints on **Bun** (with **Node** fallback) over JSON-RPC and mounts webviews in JCEF with a tokenized loopback asset server.
 
 **One AI account per window:** the status bar shows the Claude and Antigravity accounts of the window. Click it to switch, add or remove an account. When you open a project next to another window for the first time, Cobalt asks if it uses the same accounts or a different account. Each project remembers its choice.
 

@@ -15,9 +15,10 @@ import com.intellij.ui.jcef.JBCefJSQuery
 import dev.cobalt.vscode.CobaltVsCodeBundle
 import dev.cobalt.vscode.host.VsCodeHostService
 import dev.cobalt.vscode.host.WebviewContainer
+import dev.cobalt.vscode.host.WebviewId
 import java.awt.BorderLayout
 
-/** Shows the views of the extension that runs. [VsCodeExtensionsToolWindowFactory] manages the extensions. */
+/** Shows the views of the extensions that run. [VsCodeExtensionsToolWindowFactory] manages the extensions. */
 class VsCodeHostToolWindowFactory : ToolWindowFactory, DumbAware {
   override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
     val panel = VsCodeHostPanel(project)
@@ -46,21 +47,21 @@ private fun insertBridge(html: String, bridge: String): String {
 private class VsCodeHostPanel(project: Project) : JBPanelWithEmptyText(BorderLayout()), WebviewContainer, Disposable {
   private val service = VsCodeHostService.getInstance(project)
   private val webviewTabs = JBTabbedPane()
-  private val browsers = LinkedHashMap<String, WebviewBrowser>()
+  private val browsers = LinkedHashMap<WebviewId, WebviewBrowser>()
 
   init {
     withEmptyText(CobaltVsCodeBundle.message(if (JBCefApp.isSupported()) "vscode.views.empty" else "vscode.jcef.unavailable"))
     service.webviewContainer = this
   }
 
-  override fun showWebview(viewId: String, title: String, html: String) {
+  override fun showWebview(id: WebviewId, title: String, html: String) {
     if (!JBCefApp.isSupported()) return
     if (componentCount == 0) add(webviewTabs, BorderLayout.CENTER)
-    val (browser, bridge) = browsers.getOrPut(viewId) {
+    val (browser, bridge) = browsers.getOrPut(id) {
       val b = JBCefBrowser()
       val query = JBCefJSQuery.create(b as com.intellij.ui.jcef.JBCefBrowserBase)
       query.addHandler { payload ->
-        service.sendWebviewMessage(viewId, payload)
+        service.sendWebviewMessage(id, payload)
         null
       }
       Disposer.register(this, b)
@@ -83,17 +84,17 @@ private class VsCodeHostPanel(project: Project) : JBPanelWithEmptyText(BorderLay
         </script>
       """.trimIndent())
     }
-    service.publishPage(viewId, insertBridge(html, webviewThemeStyle() + bridge))?.let(browser::loadURL)
+    service.publishPage(id, insertBridge(html, webviewThemeStyle() + bridge))?.let(browser::loadURL)
     revalidate()
     repaint()
   }
 
-  override fun selectWebview(viewId: String) {
-    browsers[viewId]?.let { webviewTabs.selectedComponent = it.browser.component }
+  override fun selectWebview(id: WebviewId) {
+    browsers[id]?.let { webviewTabs.selectedComponent = it.browser.component }
   }
 
-  override fun closeWebview(viewId: String) {
-    val browser = browsers.remove(viewId)?.browser ?: return
+  override fun closeWebview(id: WebviewId) {
+    val browser = browsers.remove(id)?.browser ?: return
     webviewTabs.remove(browser.component)
     Disposer.dispose(browser)
     // The empty text shows only when the panel has no child.
@@ -102,12 +103,12 @@ private class VsCodeHostPanel(project: Project) : JBPanelWithEmptyText(BorderLay
     repaint()
   }
 
-  override fun closeAllWebviews() {
-    browsers.keys.toList().forEach(::closeWebview)
+  override fun closeWebviews(extensionId: String) {
+    browsers.keys.filter { it.extensionId == extensionId }.forEach(::closeWebview)
   }
 
-  override fun postMessage(viewId: String, messageJson: String) {
-    val browser = browsers[viewId]?.browser ?: return
+  override fun postMessage(id: WebviewId, messageJson: String) {
+    val browser = browsers[id]?.browser ?: return
     // As in VS Code, a host message has the origin of the page. Some pages reject a message with a different origin.
     val event = "new MessageEvent('message', { data: $messageJson, origin: window.origin, source: window })"
     browser.cefBrowser.executeJavaScript("window.dispatchEvent($event);", "", 0)

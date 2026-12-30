@@ -6,9 +6,9 @@ import com.google.gson.JsonParser
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.util.io.HttpRequests
 import com.intellij.util.io.RequestBuilder
-import com.intellij.util.system.CpuArch
-import com.intellij.util.system.OS
 import dev.cobalt.vscode.CobaltVsCodeBundle
+import dev.cobalt.vscode.store.UNIVERSAL_PLATFORM
+import dev.cobalt.vscode.store.currentPlatform
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLEncoder
@@ -36,7 +36,6 @@ private data class OpenVsxPackage(val downloadUrl: String, val sha256Url: String
  */
 object OpenVsxClient {
   private const val BASE_URL = "https://open-vsx.org/api"
-  private const val UNIVERSAL_PLATFORM = "universal"
   private const val MAX_ICON_BYTES = 2 * 1024 * 1024
   private val SHA256_HEX = Regex("[0-9a-f]{64}")
 
@@ -63,7 +62,7 @@ object OpenVsxClient {
     val file = Files.createTempFile("cobalt-openvsx-", ".vsix")
     var isVerified = false
     try {
-      request(vsixPackage.downloadUrl).saveToFile(file, indicator)
+      downloadWithResume(vsixPackage.downloadUrl, file, indicator, open = ::request)
       val expected = vsixPackage.sha256Url?.let { publishedSha256(it, indicator) }
       if (expected != null && expected != sha256Hex(file, indicator)) {
         error(CobaltVsCodeBundle.message("vscode.error.hash.mismatch"))
@@ -92,22 +91,6 @@ object OpenVsxClient {
     val files = metadata?.let { parseObject(it).files() }
     val downloadUrl = files?.string("download") ?: error(CobaltVsCodeBundle.message("vscode.error.no.package", extension.displayName))
     return OpenVsxPackage(downloadUrl, files.string("sha256"))
-  }
-
-  /** Returns the platform name that VS Code uses in its packages. */
-  private fun currentPlatform(): String? {
-    val os = when (OS.CURRENT) {
-      OS.Linux -> "linux"
-      OS.macOS -> "darwin"
-      OS.Windows -> "win32"
-      else -> return null
-    }
-    val arch = when (CpuArch.CURRENT) {
-      CpuArch.X86_64 -> "x64"
-      CpuArch.ARM64 -> "arm64"
-      else -> return null
-    }
-    return "$os-$arch"
   }
 
   /** Older packages have no published hash. Then the result is null, and only HTTPS protects the download. */

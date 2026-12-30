@@ -1339,6 +1339,7 @@ plugins/cobalt-run intellij.cobalt.run
 plugins/cobalt-rust intellij.cobalt.rust
 plugins/cobalt-vcs intellij.cobalt.vcs
 plugins/cobalt-vscode-host intellij.cobalt.vscode.host
+plugins/cobalt-vscode-host/tests intellij.cobalt.vscode.host.tests
 plugins/cobalt-web intellij.cobalt.web
 plugins/cobalt-workspace intellij.cobalt.workspace
 plugins/color-schemes/all-hallows-eve-color-scheme intellij.color.scheme.all_hallows_eve

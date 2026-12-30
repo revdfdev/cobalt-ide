@@ -81,7 +81,16 @@ private class VsCodeExtensionsPanel(private val project: Project) : JBPanel<VsCo
   private val resultSection = section("vscode.section.results", "vscode.empty.results").apply { isVisible = false }
   private val logArea = JBTextArea(6, 30).apply { isEditable = false; lineWrap = true }
   private val logScrollPane = JBScrollPane(logArea).apply { isVisible = false }
-  private val statusLabel = JBLabel().apply { putClientProperty("html.disable", true) }
+  /** An error can need more than one line. */
+  private val statusText = JBTextArea().apply {
+    isEditable = false
+    isFocusable = false
+    isOpaque = false
+    lineWrap = true
+    wrapStyleWord = true
+    font = JBUI.Fonts.label()
+    border = JBUI.Borders.empty()
+  }
   private val installProgress = InstallProgressPanel(::repaintRows)
   /** The keys are extension IDs in lowercase, because the case can differ between Open VSX and the package. */
   private var installedVersions = emptyMap<String, String>()
@@ -113,7 +122,7 @@ private class VsCodeExtensionsPanel(private val project: Project) : JBPanel<VsCo
     add(JBPanel<JBPanel<*>>(BorderLayout()).apply {
       border = JBUI.Borders.empty(4, 8)
       add(installProgress, BorderLayout.NORTH)
-      add(statusLabel, BorderLayout.SOUTH)
+      add(statusText, BorderLayout.SOUTH)
     }, BorderLayout.SOUTH)
 
     showStatus(CobaltVsCodeBundle.message("vscode.status.idle"))
@@ -131,12 +140,12 @@ private class VsCodeExtensionsPanel(private val project: Project) : JBPanel<VsCo
     logArea.caretPosition = logArea.document.length
   }
 
-  override fun stateChanged() {
-    when (val state = service.state) {
-      is HostState.Failed -> showStatus(CobaltVsCodeBundle.message("vscode.status.error", state.reason))
-      is HostState.Active -> showStatus(CobaltVsCodeBundle.message("vscode.status.activated", state.extensionId))
-      is HostState.Starting -> showStatus(CobaltVsCodeBundle.message("vscode.status.starting", state.extensionId))
-      HostState.Stopped -> showStatus(CobaltVsCodeBundle.message("vscode.status.stopped"))
+  override fun stateChanged(extensionId: String, state: HostState) {
+    when (state) {
+      is HostState.Failed -> showStatus(CobaltVsCodeBundle.message("vscode.status.failed", extensionId, state.reason))
+      is HostState.Active -> showStatus(CobaltVsCodeBundle.message("vscode.status.activated", extensionId))
+      HostState.Starting -> showStatus(CobaltVsCodeBundle.message("vscode.status.starting", extensionId))
+      HostState.Stopped -> showStatus(CobaltVsCodeBundle.message("vscode.status.stopped", extensionId))
     }
     repaintRows()
   }
@@ -168,16 +177,15 @@ private class VsCodeExtensionsPanel(private val project: Project) : JBPanel<VsCo
     }
   }
 
-  private fun hostBadge(id: String): String? = when (val state = service.state) {
-    is HostState.Starting -> CobaltVsCodeBundle.message("vscode.badge.starting").takeIf { state.extensionId == id }
-    is HostState.Active -> CobaltVsCodeBundle.message("vscode.badge.activation", state.activationMilliseconds).takeIf { state.extensionId == id }
-    is HostState.Failed -> CobaltVsCodeBundle.message("vscode.badge.failed").takeIf { state.extensionId == id }
+  private fun hostBadge(id: String): String? = when (val state = service.state(id)) {
+    HostState.Starting -> CobaltVsCodeBundle.message("vscode.badge.starting")
+    is HostState.Active -> CobaltVsCodeBundle.message("vscode.badge.activation", state.activationMilliseconds)
+    is HostState.Failed -> CobaltVsCodeBundle.message("vscode.badge.failed")
     HostState.Stopped -> null
   }
 
-  private fun isRunning(id: String): Boolean = when (val state = service.state) {
-    is HostState.Starting -> state.extensionId == id
-    is HostState.Active -> state.extensionId == id
+  private fun isRunning(id: String): Boolean = when (service.state(id)) {
+    HostState.Starting, is HostState.Active -> true
     is HostState.Failed, HostState.Stopped -> false
   }
 
@@ -204,7 +212,7 @@ private class VsCodeExtensionsPanel(private val project: Project) : JBPanel<VsCo
     }
     when (item) {
       is ExtensionItem.Installed -> {
-        if (isRunning(item.id)) action("vscode.action.stop") { inBackground { service.stop() } }
+        if (isRunning(item.id)) action("vscode.action.stop") { inBackground { service.stop(item.id) } }
         else action("vscode.action.start") { start(item.extension) }
         action("vscode.action.uninstall") { uninstall(item.extension) }
       }
@@ -266,7 +274,10 @@ private class VsCodeExtensionsPanel(private val project: Project) : JBPanel<VsCo
     indicator.fraction = 0.0
     indicator.text = CobaltVsCodeBundle.message("vscode.progress.installing", name)
     indicator.text2 = ""
-    return VsCodeExtensionStore.installVsix(file, indicator)
+    var windows = emptyList<VsCodeHostService>()
+    val installed = VsCodeExtensionStore.installVsix(file, indicator) { id -> windows = VsCodeHostService.stopInAllWindows(id) }
+    windows.forEach { it.startWithProject(installed) }
+    return installed
   }
 
   private fun install(id: String?, name: String, run: (ProgressIndicator) -> InstalledVsCodeExtension) {
@@ -299,9 +310,8 @@ private class VsCodeExtensionsPanel(private val project: Project) : JBPanel<VsCo
   private fun start(extension: InstalledVsCodeExtension) = inBackground { service.start(extension) }
 
   private fun uninstall(extension: InstalledVsCodeExtension) {
-    val isRunning = isRunning(extension.id)
     inBackground {
-      if (isRunning) service.stop()
+      VsCodeHostService.stopInAllWindows(extension.id)
       VsCodeExtensionStore.uninstall(extension)
       SwingUtilities.invokeLater {
         showStatus(CobaltVsCodeBundle.message("vscode.status.uninstalled", extension.displayName))
@@ -328,9 +338,8 @@ private class VsCodeExtensionsPanel(private val project: Project) : JBPanel<VsCo
     showStatus(CobaltVsCodeBundle.message("vscode.status.error", error.message ?: error.javaClass.simpleName))
 
   private fun showStatus(@NlsContexts.Label text: String) {
-    statusLabel.text = text
-    statusLabel.toolTipText = null
-    statusLabel.accessibleContext.accessibleDescription = text
+    statusText.text = text
+    statusText.accessibleContext.accessibleDescription = text
   }
 
   private fun repaintRows() {
@@ -385,7 +394,12 @@ private class InstallProgressPanel(private val onUpdate: () -> Unit) : JBPanel<I
     bar.isIndeterminate = percent == null
     bar.value = percent ?: 0
     val text = current?.text.orEmpty()
-    label.text = if (percent == null) text.ifEmpty { " " } else CobaltVsCodeBundle.message("vscode.progress.percent", text, percent)
+    val details = current?.text2.orEmpty()
+    label.text = when {
+      percent == null -> text.ifEmpty { " " }
+      details.isEmpty() -> CobaltVsCodeBundle.message("vscode.progress.percent", text, percent)
+      else -> CobaltVsCodeBundle.message("vscode.progress.percent.details", text, percent, details)
+    }
     shortText = percent?.let { "$it%" }
     onUpdate()
   }

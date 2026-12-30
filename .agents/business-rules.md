@@ -12,6 +12,8 @@
 - Cobalt bundles the Git plugin (Git4Idea) next to gitui until the VSIX layer is mature. Then users install a Git extension such as GitLens. The commit dialog, GitHub and GitLab plugins stay out. (project owner, 2026-12-30; where: `build/src/org/jetbrains/intellij/build/CobaltProperties.kt`)
 - Cobalt debugs Go with Delve, Rust and C/C++ with lldb-dap, C/C++ also with GDB, and Node.js with js-debug, through DAP. (project owner, 2026-12-30; where: `plugins/cobalt-debug`)
 - VSIX extensions have their own panel, separate from the OSS AI Host. (project owner, 2026-12-30; where: `plugins/cobalt-vscode-host`)
+- Each installed VSIX extension starts when a project opens, in its own process. The panel stays closed. An extension that the user stops stays stopped until the user starts it again. (project owner, 2026-12-30; where: `plugins/cobalt-vscode-host`)
+- Cobalt refuses a `.vsix` file for another system, and the message names both systems. (project owner, 2026-12-30; where: `VsCodeExtensionStore.kt` in `plugins/cobalt-vscode-host`)
 - VSIX becomes the plugin system of Cobalt in the future. A Kotlin layer connects the VSIX extensions to the IDE. The JetBrains Marketplace stays until then. (project owner, 2026-12-30; where: `plugins/cobalt-vscode-host`)
 
 ## Release
