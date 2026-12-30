@@ -2,23 +2,44 @@ package dev.cobalt.debug
 
 import com.intellij.execution.ExecutionException
 import com.intellij.execution.configurations.GeneralCommandLine
+import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.SystemInfo
 import com.intellij.util.execution.ParametersListUtil
 import java.io.File
-import java.net.InetAddress
-import java.net.ServerSocket
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.PosixFilePermissions
+import java.security.SecureRandom
+import java.util.HexFormat
+
+/** Where a debug adapter listens. */
+internal sealed interface DapEndpoint {
+  /** A TCP port on 127.0.0.1 behind `cobalt-dap-proxy.js`. A client sends [token] and a line feed first. */
+  data class TokenLoopback(val port: Int, val token: String) : DapEndpoint
+
+  /** A Unix domain socket in a folder that only the current user can open. */
+  data class UnixSocket(val path: Path) : DapEndpoint
+}
 
 /** How Cobalt talks to a debug adapter. */
 internal sealed interface DapTransport {
   /** The adapter reads DAP messages from its standard input. */
   data object Stdio : DapTransport
 
-  /** Cobalt starts the adapter, and the adapter listens on [port]. */
-  data class Tcp(val port: Int) : DapTransport
+  /** Cobalt listens on 127.0.0.1, and the adapter connects to Cobalt. Cobalt adds `--client-addr=<host:port>` to the command. */
+  data object Dial : DapTransport
 
-  /** The adapter already runs and listens on [port]. A child session of js-debug uses it. */
-  data class Existing(val port: Int) : DapTransport
+  /** Cobalt starts the adapter, and the adapter listens on [endpoint]. */
+  data class Listen(val endpoint: DapEndpoint) : DapTransport
+
+  /** Cobalt starts js-debug behind `cobalt-dap-proxy.js`. The proxy prints its port on the first line of its output. */
+  data class Proxied(val token: String) : DapTransport
+
+  /** The adapter already runs and listens on [endpoint]. A child session of js-debug uses it. */
+  data class Existing(val endpoint: DapEndpoint) : DapTransport
 }
 
 /** Everything that a debug session needs to start one adapter and send its launch or attach request. */
@@ -29,14 +50,17 @@ internal class DapLaunchSpec(
   val request: DebugRequest,
   val arguments: Map<String, Any?>,
   val workingDirectory: String,
+  val adapterEnvironment: Map<String, String> = emptyMap(),
 ) {
   /** A spec for a child session that js-debug asks for with a `startDebugging` request. */
-  fun child(port: Int, request: DebugRequest, configuration: Map<String, Any?>): DapLaunchSpec =
-    DapLaunchSpec(kind, emptyList(), DapTransport.Existing(port), request, configuration, workingDirectory)
+  fun child(endpoint: DapEndpoint, request: DebugRequest, configuration: Map<String, Any?>): DapLaunchSpec =
+    DapLaunchSpec(kind, emptyList(), DapTransport.Existing(endpoint), request, configuration, workingDirectory)
 }
 
 internal object DapLaunchSpecs {
-  private const val LOOPBACK = "127.0.0.1"
+  const val LOOPBACK: String = "127.0.0.1"
+  const val UNIX_SOCKET_NAME: String = "js-debug.sock"
+  private const val PROXY_TOKEN_VARIABLE = "COBALT_DAP_TOKEN"
 
   /** Finds the adapter and builds the launch or attach arguments. It can run processes, so call it off the EDT. */
   fun create(project: Project, options: CobaltDebugOptions, sessionName: String): DapLaunchSpec {
@@ -45,9 +69,8 @@ internal object DapLaunchSpecs {
     return when (options.adapter) {
       DebugAdapterKind.DELVE -> {
         val delve = DebugToolLocator.delve(paths) ?: throw ExecutionException(CobaltDebugBundle.message("adapter.missing.delve"))
-        val port = freePort()
         DapLaunchSpec(
-          DebugAdapterKind.DELVE, listOf(delve, "dap", "--listen=$LOOPBACK:$port"), DapTransport.Tcp(port),
+          DebugAdapterKind.DELVE, listOf(delve, "dap"), DapTransport.Dial,
           options.request, delveArguments(options, sessionName, workingDirectory), workingDirectory,
         )
       }
@@ -69,10 +92,10 @@ internal object DapLaunchSpecs {
         val node = DebugToolLocator.node(paths) ?: throw ExecutionException(CobaltDebugBundle.message("adapter.missing.node"))
         val server = DebugToolLocator.jsDebugServer(paths)
                      ?: throw ExecutionException(CobaltDebugBundle.message("adapter.missing.jsDebug", DebugToolLocator.defaultJsDebugServer.toString()))
-        val port = freePort()
+        val (address, transport, environment) = jsDebugAddress()
         DapLaunchSpec(
-          DebugAdapterKind.JS_DEBUG, listOf(node, server, port.toString(), LOOPBACK), DapTransport.Tcp(port),
-          options.request, jsDebugArguments(options, sessionName, workingDirectory, node), workingDirectory,
+          DebugAdapterKind.JS_DEBUG, listOf(node) + address(server), transport,
+          options.request, jsDebugArguments(options, sessionName, workingDirectory, node), workingDirectory, environment,
         )
       }
     }
@@ -203,5 +226,37 @@ internal object DapLaunchSpecs {
     return if (file.isAbsolute || program.isEmpty()) program else File(workingDirectory, program).path
   }
 
-  private fun freePort(): Int = ServerSocket(0, 0, InetAddress.getLoopbackAddress()).use { it.localPort }
+  private data class JsDebugAddress(
+    val command: (server: String) -> List<String>,
+    val transport: DapTransport,
+    val environment: Map<String, String>,
+  )
+
+  /**
+   * js-debug has no stdio mode. A Unix socket in a private folder keeps other users out.
+   * Node.js on Windows has only named pipes there, so on Windows a proxy with a token stands in front of a pipe.
+   */
+  private fun jsDebugAddress(): JsDebugAddress {
+    if (SystemInfo.isWindows) {
+      val token = randomHex(32)
+      val proxy = extractProxyScript().toString()
+      val pipe = "\\\\.\\pipe\\cobalt-dap-${randomHex(16)}"
+      return JsDebugAddress({ server -> listOf(proxy, server, pipe) }, DapTransport.Proxied(token), mapOf(PROXY_TOKEN_VARIABLE to token))
+    }
+    val folder = Files.createTempDirectory("cobalt-dap", PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")))
+    val endpoint = DapEndpoint.UnixSocket(folder.resolve(UNIX_SOCKET_NAME))
+    return JsDebugAddress({ server -> listOf(server, endpoint.path.toString()) }, DapTransport.Listen(endpoint), emptyMap())
+  }
+
+  private fun extractProxyScript(): Path {
+    val folder = PathManager.getSystemDir().resolve("cobalt-debug")
+    Files.createDirectories(folder)
+    val script = folder.resolve("cobalt-dap-proxy.js")
+    val stream = DapLaunchSpecs::class.java.classLoader.getResourceAsStream("dap/cobalt-dap-proxy.js")
+                 ?: error("Missing bundled dap/cobalt-dap-proxy.js resource")
+    stream.use { Files.copy(it, script, StandardCopyOption.REPLACE_EXISTING) }
+    return script
+  }
+
+  private fun randomHex(bytes: Int): String = HexFormat.of().formatHex(ByteArray(bytes).also { SecureRandom().nextBytes(it) })
 }

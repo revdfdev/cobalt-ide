@@ -508,12 +508,8 @@ internal class DapDebugProcess(
   /** Opens a child session in a new tab. js-debug asks for one for each Node.js process and worker. */
   private fun startChildSession(arguments: StartDebuggingRequestArguments?): CompletableFuture<Void> {
     val parent = spec
-    val port = when (val transport = parent?.transport) {
-      is DapTransport.Tcp -> transport.port
-      is DapTransport.Existing -> transport.port
-      DapTransport.Stdio, null -> null
-    }
-    if (arguments == null || parent == null || port == null) {
+    val endpoint = connection?.endpoint
+    if (arguments == null || parent == null || endpoint == null) {
       return CompletableFuture.failedFuture(UnsupportedOperationException("startDebugging"))
     }
     val request = when (arguments.request) {
@@ -521,7 +517,7 @@ internal class DapDebugProcess(
       StartDebuggingRequestArgumentsType.LAUNCH, null -> DebugRequest.LAUNCH
     }
     val configuration: Map<String, Any?> = LinkedHashMap(arguments.configuration.orEmpty())
-    val childSpec = parent.child(port, request, configuration)
+    val childSpec = parent.child(endpoint, request, configuration)
     val name = configuration["name"] as? String ?: session.sessionName
     val project = session.project
     ApplicationManager.getApplication().invokeLater {
