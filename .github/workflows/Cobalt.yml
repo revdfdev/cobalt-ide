@@ -30,7 +30,8 @@ jobs:
 
   release:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/cobalt/v')
+    # The .dmg job fails when GitHub has no free macOS runner. The release then holds the .sit file.
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/cobalt/v') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -46,8 +47,11 @@ jobs:
       - name: Generate SHA256SUMS
         run: |
           cd release-artifacts
+          for suffix in .tar.gz .exe -aarch64.sit; do
+            ls -- *"$suffix" >/dev/null || { echo "No $suffix file. The build is not complete."; exit 1; }
+          done
           # The .dmg file contains the same application.
-          rm -f -- *.sit *.sit.*
+          if ls -- *.dmg >/dev/null 2>&1; then rm -f -- *.sit *.sit.*; fi
           sha256sum * > SHA256SUMS
 
       - name: Create or update GitHub Release
