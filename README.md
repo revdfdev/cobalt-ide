@@ -63,7 +63,7 @@ Platform engineers do not live in one language, one repo, or one database. In a 
 | **Cobalt Git (`gitui`)** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Opens `gitui` in the embedded terminal for every workspace repo. The bundled Git plugin stays for users who prefer a UI. The GitHub and GitLab plugins are not bundled. |
 | **Cobalt Run** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Auto-detects `go.mod`, `Cargo.toml`, `rebar.config`, `package.json`, `dune-project`, `CMakeLists.txt`, and `Makefile`. Adds the detected commands as run configurations, so the toolbar **Run** button works at first open. Output goes to the standard Run window. |
 | **Cobalt Themes & Icons** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | **Cobalt Two-Tone** (dark slate chrome + light off-white editor) & **Cobalt Obsidian** (midnight-cobalt dark), plus faceted prism icons on Linux, Windows, and macOS. |
-| **DAP Debugger (`cobalt-debug`)** | ![Beta](https://img.shields.io/badge/status-beta-f97316) | The **Cobalt Debug** run configuration debugs Go (`dlv dap`), Rust/C/C++ (`lldb-dap`), C/C++ (GDB 14+), and Node.js (`js-debug`) in the IDE debugger. Breakpoints, conditions, log points, stepping, threads, variables, watches, and attach to a process. Rust values show through the rustup LLDB formatters. |
+| **DAP Debugger (`cobalt-debug`)** | ![Beta](https://img.shields.io/badge/status-beta-f97316) | The **Cobalt Debug** run configuration debugs Go (`dlv dap`), Rust/C/C++ (`lldb-dap`), C/C++ (GDB 14+), and Node.js (`js-debug`) in the IDE debugger. Breakpoints, conditions, log points, stepping, threads, variables, watches, and attach to a process. Rust values show through the rustup LLDB formatters. Tested on Linux. |
 
 ---
 
@@ -173,8 +173,8 @@ Cobalt connects to open binaries on `PATH` (each overridable via JVM system prop
 | `gitui` | Git TUI (`Cobalt Git`) | `-Dcobalt.vcs.gitui.path` |
 | `claude` | Sign-in of an added Claude account | `-Dcobalt.ai.claude.path` |
 | `dlv` | Go debugger (`Cobalt Debug`) | `Settings → Tools → Cobalt Debuggers` |
-| `lldb-dap` (LLVM 18+) | Rust / C / C++ debugger (`Cobalt Debug`) | `Settings → Tools → Cobalt Debuggers` |
-| `gdb` (14+) | C / C++ debugger (`Cobalt Debug`) | `Settings → Tools → Cobalt Debuggers` |
+| `lldb-dap` (LLVM 18+) | Rust / C / C++ debugger (`Cobalt Debug`). Use it for Rust and C++, because it shows lists, texts and maps. | `Settings → Tools → Cobalt Debuggers` |
+| `gdb` (14+) | C / C++ debugger (`Cobalt Debug`). Some versions of the GCC printers show an error for `std::map`. | `Settings → Tools → Cobalt Debuggers` |
 | `js-debug-dap` + `node` | Node.js debugger (`Cobalt Debug`) | `Settings → Tools → Cobalt Debuggers` |
 
 ---
@@ -201,7 +201,7 @@ Artifacts are produced for:
 ## Roadmap
 
 - **`plugins/cobalt-devops/`:** DevOps & Observability panel — **Docker / Compose** (containers, logs, exec), **Kubernetes / Helm** (contexts, pods, services, logs, `port-forward`, `helm_ls` / `yaml-language-server`), **Terraform** (`terraform-ls`), and **Grafana / Prometheus / Loki** query tab (PromQL, LogQL, dashboard links).
-- **Extension themes and grammars:** VS Code `contributes.themes` → Cobalt `.xml` color scheme converter, `.tmLanguage.json` grammar loading via bundled `textmate` for unbundled languages (Zig, Elixir, PHP), and live `.vsix` API iteration (`cobalt://` OAuth callbacks).
+- **Themes, languages and snippets of VS Code extensions (later):** a Kotlin converter puts the color themes of an extension into the theme list of the IDE. The bundled `textmate` plugin reads the grammars and snippets, for example for Zig, Elixir and PHP. File icon themes come after that.
 - **VSIX plugin system:** the Kotlin layer gets completion, errors, diff editors, source control, debuggers and tree views. VSIX extensions replace the JetBrains Marketplace later.
 - **Language polish:** New File templates, code folding, `StructureView`, and external formatters (`gofmt`, `rustfmt`, `prettier`, `clang-format`, `ocamlformat`, `rebar3 fmt`) across Go, Rust, Erlang, OCaml, and C/C++.
 - **Release hardening:** signed installers.

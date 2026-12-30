@@ -1,5 +1,5 @@
 # Cobalt IDE — Keep, Remove, Replace Tracker
-Progress: tests 0/13 · review 0/13 · e2e 12/13 · staging 0/13        Active slice: 8
+Progress: tests 1/13 · review 0/13 · e2e 13/13 · staging 0/13        Active slice: 8
 
 ## Goal
 Build a lean, custom-branded polyglot IDE (`Cobalt`, `revdfdev/cobalt-ide`) on IntelliJ IDEA Community: keep core JVM/platform tools and `intellij.webp`, remove unused bundled bloat and Ultimate promos, add native hybrid plugins for Go, Rust, Erlang, full Web (HTML, CSS/SCSS/SASS/LESS, ES6, TS, React, Node.js, Express, Vite, Next.js, NestJS, Vue, Svelte), OCaml, and C/C++, add two-tone Brackets/Sublime-style Cobalt themes, add VS Code-style multi-folder workspaces (`cobalt-workspace`), replace built-in VCS with `cobalt-vcs` (`gitui`), add a pure-Kotlin database workbench (`cobalt-db`: SQLite, PostgreSQL, MySQL, MongoDB, Redis/DragonflyDB, ClickHouse, ScyllaDB/Cassandra, Typesense, Elasticsearch), add a 4-field Run Configuration panel (`cobalt-run`), and add an Open VSX / `.vsix` extension host (`cobalt-vscode-host`).
@@ -25,7 +25,7 @@ Stays the same: upstream `platform/`, `community-resources/`, `IdeaCommunityProp
 | R10 | Cobalt two-tone themes | Cobalt ships **Cobalt Two-Tone** (dark gunmetal-slate chrome + light off-white editor, Brackets/Sublime style) and **Cobalt Obsidian** (dark midnight-cobalt chrome + slate editor) | — | — | N/A (not requested) | — |
 | R11 | Multi-folder workspaces | `plugins/cobalt-workspace/` provides 1-click `File → Add Folder to Workspace…`, right-click `Remove Folder from Workspace` (unmounts only, never deletes files), `.cobalt-workspace` save/reopen, and remembers the last-used folder without forcing `~/CobaltProjects` | — | — | N/A (not requested) | — |
 | R12 | External AI sidebar | `plugins/cobalt-ai/` provides a right-sidebar tool window hosting Claude Code (`claude`) and Antigravity (`agy`) directly in the active project root with zero dependency on JetBrains AI (`com.intellij.ml.llm` is not bundled in `intellij-community`) | — | — | N/A (not requested) | — |
-| R13 | DAP debugger | `plugins/cobalt-debug/` debugs Go (`dlv dap`), Rust/C/C++ (`lldb-dap`), C/C++ (GDB 14+) and Node.js (`js-debug`) through the **Cobalt Debug** run configuration: line breakpoints with conditions and log points, stepping, threads, frames, variables, watches, evaluation, set value, run to cursor, and attach to a process | — | — | N/A (not requested) | — |
+| R13 | DAP debugger | `plugins/cobalt-debug/` debugs Go (`dlv dap`), Rust/C/C++ (`lldb-dap`), C/C++ (GDB 14+) and Node.js (`js-debug`) through the **Cobalt Debug** run configuration: line breakpoints with conditions and log points, stepping, threads, frames, variables, watches, evaluation, set value, run to cursor, and attach to a process | `./tools/bt.cmd //plugins/cobalt-debug/tests:tests_test` → 18 passed (2026-12-30) | — | Linux package, by hand (2026-12-30): Go, C, C++, Rust and Node.js stop at a breakpoint. Condition, log point, set value, evaluate, step, stop and attach work. Not checked: run to cursor, Windows, macOS | — |
 
 ## Slices
 1. Wait for CI run `52507003157` baseline result → R1, R3, R5 (Go/Rust/Erlang)
@@ -38,7 +38,7 @@ Stays the same: upstream `platform/`, `community-resources/`, `IdeaCommunityProp
 8. Add Redis / DragonflyDB support to `plugins/cobalt-db/` → R9
 
 ## Next step
-Push `origin/master` (13 commits including icons, themes, LSP semantic tokens, `cobalt-workspace`, `cobalt-vcs`, `cobalt-db` with 9 engines + full query workbench, full Web stack upgrade, `cobalt-run`, and `cobalt-vscode-host`) and run GitHub Actions `Cobalt.yml` to verify compilation and packaging.
+Fix breakages for the rest of the week after `cobalt-debug`. Then the user chooses the next part of the Kotlin layer for VS Code extensions.
 
 ## Decisions
 - Product name `Cobalt` with separate `cobalt-customization/` module and `CobaltProperties.kt` (mirrors `AndroidStudioProperties`) — keeps upstream merges clean; rejected editing `community-resources/` directly.
@@ -53,6 +53,7 @@ Push `origin/master` (13 commits including icons, themes, LSP semantic tokens, `
 - Upstream sync cadence: merge from `JetBrains/intellij-community` **monthly** or on each **IntelliJ Community release**; after each merge, update `android_ref` in `.github/workflows/Cobalt.yml`, re-check `cobaltRemovedPlugins` in `CobaltProperties.kt`, and run `Cobalt.yml` green before adding features.
 - `cobalt-debug` is one DAP client on the platform library `lsp4j.debug` and the XDebugger UI, with Delve, `lldb-dap`, GDB and `js-debug` found on the PATH or in Settings. Microsoft's C++ adapter is not used because its license limits it to VS Code. MSVC builds show STL containers as raw fields because LLDB reads no `.natvis` files.
 - After `cobalt-debug`, no new feature starts for one week. Only fixes go in.
+- The themes, languages and snippets of VS Code extensions come later (user, 2026-12-30). The debugger came first.
 - Release versioning: public tag **`cobalt/v0.0.1`** (moving to `v1.0.0` after signing + Apache 2.0 `LICENSE.txt` swap); internal `CobaltApplicationInfo.xml` keeps `2027.1` / `CB-271` to track the IntelliJ base.
 
 ## Risks
@@ -67,13 +68,22 @@ Push `origin/master` (13 commits including icons, themes, LSP semantic tokens, `
 - D4, P2, fixed (commit `0e2ef7e5ff77`): repeated missing-binary balloon notifications without per-project deduplication.
 - D5, P2, fixed (commit `9184ca99942b`): `WebLexer.lexTemplateString()` did not track `${...}` nesting depth.
 - D6, P2, parked by user: no unit tests written for Cobalt plugins (installer CI stays test-free by request).
+- D8, P1, fixed (2026-12-30): Open VSX stops in the middle of a large package. The download now continues from the same byte and waits up to 5 minutes for new data.
+- D9, P2, fixed (2026-12-30): with Volta, the js-debug server stayed after the end of a Node.js session, also after the IDE closed.
+- D10, P2, fixed (2026-12-30): a stop in the tab of the Node.js program ended only the tab. The program continued.
+- D11, P3, fixed (2026-12-30): Rust values showed only addresses when the `rustc` of the Linux distribution came first on the PATH.
 - D7, P3, parked by user: `Dockerfile` uses unpinned `ubuntu:22.04` for public GitHub runner compatibility.
 
 ## Proposed scope
 - `plugins/cobalt-devops/`: DevOps & Observability panel — **Docker / Compose** (containers, start/stop/restart, logs, exec), **Kubernetes / Helm** (contexts, namespaces, pods/deployments/services, logs, `port-forward`, exec, `yaml-language-server` / `helm_ls`), **Terraform** (`terraform-ls`), and **Grafana / Prometheus / Loki** HTTP query tab (PromQL, LogQL, dashboard links).
-- `cobalt-vscode-host` follow-ups: convert VS Code `contributes.themes` JSON into Cobalt editor `.xml` color schemes, and wire `.tmLanguage.json` grammars from Open VSX extensions into IntelliJ's bundled `textmate` plugin for languages Cobalt does not bundle (e.g. Zig, Elixir, PHP).
-- `cobalt-vscode-host` iteration against real Claude Code, Codex, and Antigravity `.vsix` extensions (additional `vscode.*` APIs, OAuth `cobalt://` callbacks, `asWebviewUri` local resource server).
-- VSIX as the plugin system: a Kotlin layer connects the `vscode.*` API to the IntelliJ features (editor events, input dialogs, language features, DAP). It replaces the JetBrains Marketplace later. The Marketplace stays until then. Run the extension host of VS Code (MIT) and write its `MainThread*` side in Kotlin. References: RSCode (`docs/extension-host.md`, Apache 2.0) for the bridge, VSCodium for the build. First step: a trial that loads one extension and runs one command that edits an open file.
+- Later: themes, languages and snippets of VS Code extensions.
+  - A converter in `plugins/cobalt-vscode-host` turns `contributes.themes` into a theme of the IDE. The themes are in the normal theme list. After the installation, a list lets the user choose one, as in VS Code.
+  - The bundled `textmate` plugin reads the folder of the extension (`TextMateUserBundlesSettings`). It loads grammars and snippets. Go, Rust and the other languages of Cobalt keep their own support.
+  - The removal of the extension removes its themes and languages. If its theme is active, the IDE goes back to the default theme.
+  - File icon themes come after that.
+- Order after the themes: errors and completion, tree views and status bar, debuggers, source control.
+- `cobalt-debug` ideas, not approved: download js-debug automatically, and let the user choose the exceptions that stop the program.
+- VSIX as the plugin system: a Kotlin layer connects the `vscode.*` API to the IntelliJ features (editor events, input dialogs, language features, DAP). It replaces the JetBrains Marketplace later. The Marketplace stays until then. The extension host of VSCodium (MIT) runs the extensions, and `exthost/` answers its calls in Kotlin. Claude Code and Antigravity run on it. References: RSCode (`docs/extension-host.md`, Apache 2.0) for the bridge.
 - Native language polish layer for Go, Rust, Erlang, OCaml, and C/C++: New File actions + templates (Web already done), `FoldingBuilder`, `StructureView`, `QuoteHandler` / Enter handlers, Live Templates, and external formatters (`gofmt`, `rustfmt`, `prettier`, `clang-format`, `ocamlformat`, `rebar3 fmt`).
 - Bundling Android Studio modules (`intellij.android.*`) if the user later chooses to ship Android built-in.
 - Release signing and replacing `LICENSE.txt` with Apache 2.0 + own terms before any public distribution.
