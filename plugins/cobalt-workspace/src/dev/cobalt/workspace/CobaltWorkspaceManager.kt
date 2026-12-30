@@ -3,6 +3,7 @@ package dev.cobalt.workspace
 import com.intellij.ide.util.PropertiesComponent
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
+import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.module.EmptyModuleType
 import com.intellij.openapi.module.Module
@@ -162,7 +163,7 @@ object CobaltWorkspaceManager {
 
   private fun workspaceDir(project: Project): Path =
     project.basePath?.let { Path.of(it, ".idea", "cobalt-workspace") }
-    ?: Path.of(System.getProperty("java.io.tmpdir"), "cobalt-workspace")
+    ?: PathManager.getSystemDir().resolve("cobalt-workspace").resolve(project.locationHash)
 
   private fun isWorkspaceModule(project: Project, module: Module): Boolean =
     Path.of(normalizePath(module.moduleFilePath)).startsWith(normalizePath(workspaceDir(project).toString()))
