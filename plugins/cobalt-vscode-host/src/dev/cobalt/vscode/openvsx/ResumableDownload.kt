@@ -16,13 +16,15 @@ import java.nio.file.StandardOpenOption
 private val LOG = logger<OpenVsxClient>()
 private const val READ_TIMEOUT_MS = 15_000
 private const val RETRY_DELAY_MS = 1_000L
-private const val MAX_ATTEMPTS_WITHOUT_PROGRESS = 5
+private const val MAX_PAUSE_MS = 5 * 60 * 1_000L
+private const val MAX_ATTEMPTS_WITHOUT_DATA = 5
 private const val FIRST_SERVER_ERROR = 500
 private const val UNKNOWN_SIZE = -1L
 
 /**
  * Downloads [url] to [file]. The server can pause in the middle of a large package.
- * Then this function connects again and continues from the same byte. It fails when several attempts in a row bring no byte.
+ * Then this function connects again and continues from the same byte. It fails when no new byte arrives for [maxPauseMs].
+ * When the server sends nothing at all, it fails after a few attempts.
  */
 internal fun downloadWithResume(
   url: String,
@@ -30,10 +32,13 @@ internal fun downloadWithResume(
   indicator: ProgressIndicator,
   readTimeoutMs: Int = READ_TIMEOUT_MS,
   retryDelayMs: Long = RETRY_DELAY_MS,
+  maxPauseMs: Long = MAX_PAUSE_MS,
   open: (String) -> RequestBuilder,
 ) {
   var start = 0L
-  var attemptsWithoutProgress = 0
+  var largestSize = 0L
+  var lastProgress = System.nanoTime()
+  var attempts = 0
   while (true) {
     indicator.checkCanceled()
     val failure = try {
@@ -50,8 +55,13 @@ internal fun downloadWithResume(
       e
     }
     val size = if (Files.exists(file)) Files.size(file) else 0
-    attemptsWithoutProgress = if (size > start) 0 else attemptsWithoutProgress + 1
-    if (attemptsWithoutProgress == MAX_ATTEMPTS_WITHOUT_PROGRESS) throw failure
+    attempts++
+    if (size > largestSize) {
+      largestSize = size
+      lastProgress = System.nanoTime()
+    }
+    val isFailed = if (largestSize == 0L) attempts == MAX_ATTEMPTS_WITHOUT_DATA else TimeoutUtil.getDurationMillis(lastProgress) >= maxPauseMs
+    if (isFailed) throw failure
     LOG.info("The download of $url stopped at byte $size: ${failure.message}")
     start = size
     indicator.text2 = CobaltVsCodeBundle.message("vscode.progress.reconnect", StringUtil.formatFileSize(size))

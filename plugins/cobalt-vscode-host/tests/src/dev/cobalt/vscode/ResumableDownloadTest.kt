@@ -38,7 +38,7 @@ internal class ResumableDownloadTest {
     executor.shutdownNow()
   }
 
-  private fun download(answer: (HttpExchange, Int) -> Unit): ByteArray {
+  private fun download(maxPauseMs: Long = 60_000, answer: (HttpExchange, Int) -> Unit): ByteArray {
     val newServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
     server = newServer
     newServer.executor = executor
@@ -48,7 +48,7 @@ internal class ResumableDownloadTest {
     }
     newServer.start()
     val file = folder.resolve("package.vsix")
-    downloadWithResume("http://127.0.0.1:${newServer.address.port}/", file, EmptyProgressIndicator(), readTimeoutMs = 300, retryDelayMs = 1, HttpRequests::request)
+    downloadWithResume("http://127.0.0.1:${newServer.address.port}/", file, EmptyProgressIndicator(), readTimeoutMs = 300, retryDelayMs = 1, maxPauseMs, HttpRequests::request)
     return Files.readAllBytes(file)
   }
 
@@ -75,6 +75,18 @@ internal class ResumableDownloadTest {
   }
 
   @Test
+  fun `continues after a long pause of the server`() {
+    val bytes = download { exchange, number ->
+      when {
+        number == 1 -> exchange.send(0, 100_000)
+        number < 9 -> testEnded.await()
+        else -> exchange.send(rangeStart())
+      }
+    }
+    assertThat(bytes).isEqualTo(content)
+  }
+
+  @Test
   fun `starts again when the server ignores the range`() {
     val bytes = download { exchange, number ->
       if (number == 1) {
@@ -87,7 +99,15 @@ internal class ResumableDownloadTest {
   }
 
   @Test
-  fun `stops with an error when no attempt brings more bytes`() {
+  fun `stops with an error when the pause is too long`() {
+    assertThatThrownBy {
+      download(maxPauseMs = 1_000) { exchange, number -> if (number == 1) exchange.send(0, 100_000) else testEnded.await() }
+    }.isInstanceOf(IOException::class.java)
+    assertThat(ranges.size).isBetween(3, 10)
+  }
+
+  @Test
+  fun `stops with an error when the server sends no data`() {
     assertThatThrownBy {
       download { exchange, _ ->
         exchange.sendResponseHeaders(200, content.size.toLong())
