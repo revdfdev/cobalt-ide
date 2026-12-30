@@ -1,0 +1,16 @@
+<idea-plugin>
+  <dependencies>
+    <module name="intellij.platform.ide.impl"/>
+  </dependencies>
+  <extensions defaultExtensionNs="com.intellij">
+    <applicationService serviceInterface="com.intellij.platform.ide.customization.ExternalProductResourceUrls"
+                        serviceImplementation="dev.cobalt.customization.CobaltExternalResourceUrls"
+                        overrides="true"/>
+    <!-- The IDE uses the first error handler of the core plugin. -->
+    <errorHandler implementation="dev.cobalt.customization.CobaltErrorReportSubmitter" order="first"/>
+    <themeProvider id="CobaltTwoTone" path="/themes/cobalt-two-tone.theme.json"/>
+    <themeProvider id="CobaltObsidian" path="/themes/cobalt-obsidian.theme.json"/>
+    <bundledColorScheme id="Cobalt Two-Tone" path="/themes/cobalt-two-tone"/>
+    <bundledColorScheme id="Cobalt Obsidian" path="/themes/cobalt-obsidian"/>
+  </extensions>
+</idea-plugin>

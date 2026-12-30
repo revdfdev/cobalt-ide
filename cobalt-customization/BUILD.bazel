@@ -32,6 +32,7 @@ jvm_library(
         "//idea/customization/min",
         "//platform/experiment",
         "//community-resources/ide-customization",
+        "//cobalt-customization/ide-customization:cobalt-ide-customization",
     ],
     deps = [
         # do not sort,

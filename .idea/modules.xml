@@ -410,6 +410,7 @@
       <module fileurl="file://$PROJECT_DIR$/plugins/cobalt-debug/intellij.cobalt.debug.iml" filepath="$PROJECT_DIR$/plugins/cobalt-debug/intellij.cobalt.debug.iml" />
       <module fileurl="file://$PROJECT_DIR$/plugins/cobalt-erlang/intellij.cobalt.erlang.iml" filepath="$PROJECT_DIR$/plugins/cobalt-erlang/intellij.cobalt.erlang.iml" />
       <module fileurl="file://$PROJECT_DIR$/plugins/cobalt-go/intellij.cobalt.go.iml" filepath="$PROJECT_DIR$/plugins/cobalt-go/intellij.cobalt.go.iml" />
+      <module fileurl="file://$PROJECT_DIR$/cobalt-customization/ide-customization/intellij.cobalt.ide.customization.iml" filepath="$PROJECT_DIR$/cobalt-customization/ide-customization/intellij.cobalt.ide.customization.iml" />
       <module fileurl="file://$PROJECT_DIR$/plugins/cobalt-ocaml/intellij.cobalt.ocaml.iml" filepath="$PROJECT_DIR$/plugins/cobalt-ocaml/intellij.cobalt.ocaml.iml" />
       <module fileurl="file://$PROJECT_DIR$/plugins/cobalt-run/intellij.cobalt.run.iml" filepath="$PROJECT_DIR$/plugins/cobalt-run/intellij.cobalt.run.iml" />
       <module fileurl="file://$PROJECT_DIR$/plugins/cobalt-rust/intellij.cobalt.rust.iml" filepath="$PROJECT_DIR$/plugins/cobalt-rust/intellij.cobalt.rust.iml" />

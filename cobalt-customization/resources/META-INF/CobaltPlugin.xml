@@ -30,18 +30,9 @@
     <module name="intellij.ide.startup.importSettings"/>
     <module name="intellij.platform.customization.min"/>
     <module name="intellij.idea.community.ide.customization" loading="embedded"/>
+    <module name="intellij.cobalt.ide.customization" loading="embedded"/>
   </content>
   <content>
     <module name="intellij.libraries.sqlite"/>
   </content>
-
-  <extensions defaultExtensionNs="com.intellij">
-    <applicationService serviceInterface="com.intellij.platform.ide.customization.ExternalProductResourceUrls"
-                        serviceImplementation="dev.cobalt.customization.CobaltExternalResourceUrls"
-                        overrides="true"/>
-    <!-- The IDE uses the first error handler of the core plugin. -->
-    <errorHandler implementation="dev.cobalt.customization.CobaltErrorReportSubmitter" order="first"/>
-    <themeProvider id="CobaltTwoTone" path="/themes/cobalt-two-tone.theme.json"/>
-    <themeProvider id="CobaltObsidian" path="/themes/cobalt-obsidian.theme.json"/>
-  </extensions>
 </idea-plugin>

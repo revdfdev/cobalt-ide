@@ -230,6 +230,7 @@ build/tasks/testFramework intellij.idea.community.build.tasks.testFramework
 build/tasks/tests/buildScripts intellij.idea.community.build.tasks.tests.buildScripts
 build/tests intellij.idea.community.build.tests
 cobalt-customization intellij.cobalt.customization
+cobalt-customization/ide-customization intellij.cobalt.ide.customization
 commandInterface intellij.commandInterface
 community-resources intellij.idea.community.customization
 community-resources/ide-customization intellij.idea.community.ide.customization

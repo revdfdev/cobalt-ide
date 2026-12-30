@@ -5,6 +5,8 @@ import com.intellij.platform.buildScripts.licenses.COMMUNITY_LICENSES_LIST
 import kotlinx.collections.immutable.persistentListOf
 import org.jetbrains.intellij.build.BuildPaths.Companion.COMMUNITY_ROOT
 import org.jetbrains.intellij.build.impl.createBuildContext
+import org.jetbrains.intellij.build.productLayout.ProductModulesContentSpec
+import org.jetbrains.intellij.build.productLayout.productModules
 import java.nio.file.Path
 
 internal fun createCobaltBuildContext(
@@ -97,6 +99,12 @@ open class CobaltProperties(private val communityHomeDir: Path) : IdeaCommunityP
 
   override val baseFileName: String
     get() = "cobalt"
+
+  /** The build generates the product descriptor from this function. It does not read `CobaltPlugin.xml`. */
+  override fun getProductContentDescriptor(): ProductModulesContentSpec = productModules {
+    include(super.getProductContentDescriptor())
+    embeddedModule("intellij.cobalt.ide.customization")
+  }
 
   override fun additionalOsSpecificFiles(os: OsFamily, arch: JvmArchitecture): List<OsSpecificDistFile> =
     super.additionalOsSpecificFiles(os, arch) + gituiDistFiles(os, arch)
