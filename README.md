@@ -13,7 +13,7 @@
   <a href="https://github.com/revdfdev/cobalt-ide/actions/workflows/Cobalt.yml"><img src="https://img.shields.io/github/actions/workflow/status/revdfdev/cobalt-ide/Cobalt.yml?branch=master&label=build&color=22c55e" alt="Build Status" /></a>
   <img src="https://img.shields.io/badge/version-v0.0.1-3b82f6" alt="Version v0.0.1" />
   <img src="https://img.shields.io/badge/license-Apache%202.0-22c55e" alt="License Apache 2.0" />
-  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-f97316" alt="Platforms" />
+  <img src="https://img.shields.io/badge/tested%20on-Linux-f97316" alt="Tested on Linux" />
   <img src="https://img.shields.io/badge/LSP-semantic%20tokens-2563eb" alt="LSP Semantic Tokens" />
   <img src="https://img.shields.io/badge/extensions-Open%20VSX-f59e0b" alt="Open VSX" />
   <img src="https://img.shields.io/badge/databases-9%20engines-10b981" alt="9 Database Engines" />
@@ -43,7 +43,7 @@
 
 Platform engineers do not live in one language, one repo, or one database. In a normal day you jump between **Go services, Rust engines, TypeScript/React/Next.js frontends, NestJS/Express APIs, C/C++ tooling, Erlang/OCaml systems, Postgres, MongoDB, Redis/DragonflyDB, ClickHouse, ScyllaDB, Typesense, and Elasticsearch** — plus multiple Git repos at once.
 
-**Cobalt** puts all of it in **one fast, Apache 2.0 desktop IDE** with:
+**Cobalt** puts all of it in **one Apache 2.0 desktop IDE** with:
 - **Zero "Try Ultimate" nag banners** and zero paid AI popups.
 - **No external marketplace lock-in** — uses the open **Open VSX Registry** (`open-vsx.org`).
 - **Zero extra database driver downloads** — 9 engines built right in with pure-Kotlin clients.
@@ -51,19 +51,34 @@ Platform engineers do not live in one language, one repo, or one database. In a 
 
 ---
 
+## Current State
+
+Cobalt is early software from one maintainer. Read this before you install it:
+
+- **Tested on Linux only.** The Windows and macOS packages build, but nobody has tested them.
+- **Few automated tests.** 2 of the 13 Cobalt plugins have tests (`cobalt-debug` and `cobalt-vscode-host`). The release build runs no tests. `cobalt-db` changes and drops data and has no tests yet.
+- **The public `cobalt/v0.0.1` is old.** It does not have the fix for downloads that stop, or the debugger fixes. A new release comes later.
+- **Language support needs the language servers.** Without `gopls`, `rust-analyzer`, `clangd` and the others on your `PATH`, you get colours, but no completion, navigation or errors.
+- **VS Code extensions work in part.** See [VS Code Extensions](#vs-code-extensions) for the list.
+- **Big download.** The Linux package is about 870 MB, and 2.5 GB unpacked. It still contains the Java, Kotlin, Gradle and Maven tools.
+- **Unsigned installers.** Windows and macOS show a warning when you install.
+- **Known problems:** database table tabs and extension pages in editor tabs do not reopen after a restart. PostgreSQL rows can move in the grid after a save.
+
+---
+
 ## Everything in One Window
 
 | Capability | Status | What you get |
 |---|---|---|
-| **Polyglot Languages + LSP** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Native lexer/parser/highlighting + LSP **semantic tokens** for Go, Rust, Erlang, OCaml, C/C++, and full Web/Node, plus upstream Java/Kotlin. |
-| **AI Accounts per Window** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Each window can use its own **Claude** and **Antigravity** account in the side bar. The status bar shows and switches the accounts. |
+| **Polyglot Languages + LSP** | ![Beta](https://img.shields.io/badge/status-beta-f97316) | A small Cobalt lexer and parser give highlighting, brace matching and comments for Go, Rust, Erlang, OCaml, C/C++, and Web/Node. Completion, navigation, errors and **semantic tokens** come from the language server that you install. Java and Kotlin come from IntelliJ Community. |
+| **AI Accounts per Window** | ![Beta](https://img.shields.io/badge/status-beta-f97316) | Each window can use its own **Claude** and **Antigravity** account in the side bar. The status bar shows and switches the accounts. An added Claude account signs in through a terminal. |
 | **VS Code Extensions (Open VSX)** | ![Beta](https://img.shields.io/badge/status-beta-f97316) | Search and install Open VSX / local `.vsix` extensions. They run in the open source extension host of VS Code, and a Kotlin layer connects them to the IDE. The **Secondary Side Bar** shows them as tabs, as in VS Code. |
-| **Cobalt DB (9 Engines)** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Explorer tree, data tabs and query consoles in the editor, MongoDB document editing, SQL table editing, create and drop, built-in database shells, history, saved queries, CSV/JSON export, and OS keychain passwords. |
-| **Cobalt Workspace** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | VS Code-style multi-folder `.cobalt-workspace` projects. Add/remove folders from anywhere without deleting files or polluting attached repos. **New Window** opens a welcome page with the recent projects next to the open windows. |
+| **Cobalt DB (9 Engines)** | ![Beta](https://img.shields.io/badge/status-beta-f97316) | Explorer tree, data tabs and query consoles in the editor, MongoDB document editing, SQL table editing, create and drop, built-in database shells, history, saved queries, CSV/JSON export, and OS keychain passwords. No automated tests yet. |
+| **Cobalt Workspace** | ![Beta](https://img.shields.io/badge/status-beta-f97316) | VS Code-style multi-folder `.cobalt-workspace` projects. Add/remove folders from anywhere without deleting files or polluting attached repos. **New Window** opens a welcome page with the recent projects next to the open windows. |
 | **Cobalt Git (`gitui`)** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Opens `gitui` in the embedded terminal for every workspace repo. The bundled Git plugin stays for users who prefer a UI. The GitHub and GitLab plugins are not bundled. |
-| **Cobalt Run** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | Auto-detects `go.mod`, `Cargo.toml`, `rebar.config`, `package.json`, `dune-project`, `CMakeLists.txt`, and `Makefile`. Adds the detected commands as run configurations, so the toolbar **Run** button works at first open. Output goes to the standard Run window. |
+| **Cobalt Run** | ![Beta](https://img.shields.io/badge/status-beta-f97316) | Auto-detects `go.mod`, `Cargo.toml`, `rebar.config`, `package.json`, `dune-project`, `CMakeLists.txt`, and `Makefile`. Adds the detected commands as run configurations, so the toolbar **Run** button works at first open. Output goes to the standard Run window. |
 | **Cobalt Themes & Icons** | ![Ready](https://img.shields.io/badge/status-ready-22c55e) | **Cobalt Two-Tone** (dark slate chrome + light off-white editor) & **Cobalt Obsidian** (midnight-cobalt dark), plus faceted prism icons on Linux, Windows, and macOS. |
-| **DAP Debugger (`cobalt-debug`)** | ![Beta](https://img.shields.io/badge/status-beta-f97316) | The **Cobalt Debug** run configuration debugs Go (`dlv dap`), Rust/C/C++ (`lldb-dap`), C/C++ (GDB 14+), and Node.js (`js-debug`) in the IDE debugger. Breakpoints, conditions, log points, stepping, threads, variables, watches, and attach to a process. Rust values show through the rustup LLDB formatters. Tested on Linux. |
+| **DAP Debugger (`cobalt-debug`)** | ![Beta](https://img.shields.io/badge/status-beta-f97316) | The **Cobalt Debug** run configuration debugs Go (`dlv dap`), Rust/C/C++ (`lldb-dap`), C/C++ (GDB 14+), and Node.js (`js-debug`) in the IDE debugger. Breakpoints, conditions, log points, stepping, threads, variables, watches, and attach to a process. Rust values show through the rustup LLDB formatters. Tested on Linux. You make the run configuration by hand. Run to cursor is not tested. |
 
 ---
 
@@ -85,7 +100,7 @@ Platform engineers do not live in one language, one repo, or one database. In a 
 
 ## Cobalt DB — 9 Engines, Zero Drivers
 
-Every engine runs in pure Kotlin (plus bundled SQLite JDBC), stores passwords exclusively in the OS keychain (`PasswordSafe`), enforces socket timeouts and a 500-row cap, and supports **Paste URI → Apply URI** (clearing the URI immediately after parsing).
+Every engine runs in pure Kotlin (plus bundled SQLite JDBC). The clients have no automated tests yet. Each query opens its own connection. Every engine stores passwords exclusively in the OS keychain (`PasswordSafe`), enforces socket timeouts and a 500-row cap, and supports **Paste URI → Apply URI** (clearing the URI immediately after parsing).
 
 | Engine | Protocol | Auth & Highlights |
 |---|---|---|
@@ -117,7 +132,8 @@ Every engine runs in pure Kotlin (plus bundled SQLite JDBC), stores passwords ex
 - **`Secondary Side Bar` (right sidebar):** shows each extension that runs as a tab, with its own title buttons. You can maximize and close the side bar. Each extension starts in its own process after its installation and when you open a trusted project. An extension that you stop stays stopped in that project until you start it again.
 - **Extension host:** Cobalt downloads the extension host of [VSCodium](https://github.com/VSCodium/vscodium) (MIT, about 80 MB) one time, when the first extension starts, and checks its SHA-256. It includes its own Node. You do not install Bun or Node.
 - **Works today:** pages in the side bar and in editor tabs, commands, messages, pick lists, settings, stored data, passwords, files, edits, terminals and progress.
-- **Does not work yet:** code completion and errors from extensions, diff and custom editors, source control, debuggers, tree views, comments and status bar entries.
+- **Does not work yet:** code completion and errors from extensions, diff and custom editors, source control, debuggers, tree views (for example the "Sessions" list of Claude Code), comments and status bar entries. Pages in editor tabs do not reopen after a restart.
+- **Resources:** each extension runs in its own Node process, in each window. While an extension runs, Cobalt looks for changed files in the project every 2 seconds.
 
 **One AI account per window:** the status bar shows the Claude and Antigravity accounts of the window. Click it to switch, add or remove an account. When you open a project next to another window for the first time, Cobalt asks if it uses the same accounts or a different account. Each project remembers its choice.
 
@@ -131,13 +147,13 @@ Every engine runs in pure Kotlin (plus bundled SQLite JDBC), stores passwords ex
 
 | Need | Separate Paid / Heavy Setup | Cobalt IDE |
 |---|---|---|
-| Go, Rust, Web, C/C++, Java, Kotlin, Erlang, OCaml | Multiple IDEs or paid All Products Pack | **One Apache 2.0 IDE** |
+| Go, Rust, Web, C/C++, Java, Kotlin, Erlang, OCaml | Multiple IDEs or paid All Products Pack | **One Apache 2.0 IDE** (you install the language servers) |
 | Ultimate / AI upsell banners | Everywhere | **Stripped (`eap="false"`)** |
 | Multi-folder workspaces | Buried in `Project Structure → Modules` | **1-click `Add Folder to Workspace…`** |
 | Git on huge repos | Slow built-in VCS | **`gitui` in embedded terminal** |
 | 9 databases (SQL, NoSQL, Search, Cache) | Compass + DBeaver + Redis Insight + curl | **Built-in `cobalt-db` workbench** |
-| Running services/scripts | 15-field Edit Configurations | **4-field `Cobalt Run` panel** |
-| Claude Code / Antigravity | Paid AI subscription or external terminals | **`Secondary Side Bar`, one account per window** |
+| Running services/scripts | Run configurations that you make by hand | **Run configurations made from the detected project files** |
+| Claude Code / Antigravity | A separate editor or a terminal | **`Secondary Side Bar`, one account per window** |
 | WebP support | Often removed in custom builds | **`intellij.webp` kept** |
 
 ---
@@ -194,7 +210,9 @@ Trigger the **Cobalt IDE** workflow ([`Cobalt.yml`](.github/workflows/Cobalt.yml
 Artifacts are produced for:
 - **Linux** (`.tar.gz`)
 - **Windows** (`.exe` / `.zip`)
-- **macOS** (`.sit` / `.dmg`)
+- **macOS** (`.sit`. The `.dmg` needs a macOS runner, so CI does not make it.)
+
+Only the Linux package is tested. CI runs no tests before it uploads the packages.
 
 ---
 

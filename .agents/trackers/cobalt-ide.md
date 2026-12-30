@@ -25,7 +25,7 @@ Stays the same: upstream `platform/`, `community-resources/`, `IdeaCommunityProp
 | R10 | Cobalt two-tone themes | Cobalt ships **Cobalt Two-Tone** (dark gunmetal-slate chrome + light off-white editor, Brackets/Sublime style) and **Cobalt Obsidian** (dark midnight-cobalt chrome + slate editor) | — | — | N/A (not requested) | — |
 | R11 | Multi-folder workspaces | `plugins/cobalt-workspace/` provides 1-click `File → Add Folder to Workspace…`, right-click `Remove Folder from Workspace` (unmounts only, never deletes files), `.cobalt-workspace` save/reopen, and remembers the last-used folder without forcing `~/CobaltProjects` | — | — | N/A (not requested) | — |
 | R12 | External AI sidebar | `plugins/cobalt-ai/` provides a right-sidebar tool window hosting Claude Code (`claude`) and Antigravity (`agy`) directly in the active project root with zero dependency on JetBrains AI (`com.intellij.ml.llm` is not bundled in `intellij-community`) | — | — | N/A (not requested) | — |
-| R13 | DAP debugger | `plugins/cobalt-debug/` debugs Go (`dlv dap`), Rust/C/C++ (`lldb-dap`), C/C++ (GDB 14+) and Node.js (`js-debug`) through the **Cobalt Debug** run configuration: line breakpoints with conditions and log points, stepping, threads, frames, variables, watches, evaluation, set value, run to cursor, and attach to a process | `./tools/bt.cmd //plugins/cobalt-debug/tests:tests_test` → 18 passed (2026-12-30) | — | Linux package, by hand (2026-12-30): Go, C, C++, Rust and Node.js stop at a breakpoint. Condition, log point, set value, evaluate, step, stop and attach work. Not checked: run to cursor, Windows, macOS | — |
+| R13 | DAP debugger | `plugins/cobalt-debug/` debugs Go (`dlv dap`), Rust/C/C++ (`lldb-dap`), C/C++ (GDB 14+) and Node.js (`js-debug`) through the **Cobalt Debug** run configuration: line breakpoints with conditions and log points, stepping, threads, frames, variables, watches, evaluation, set value, run to cursor, and attach to a process | `./tools/bt.cmd //plugins/cobalt-debug/tests:tests_test` → 18 passed (2026-12-30), `806830e4ea0f` | — | Linux package, debug sessions by hand → Go, C, C++, Rust and Node.js stop at a breakpoint, `806830e4ea0f` (2026-12-30). Condition, log point, set value, evaluate, step, stop and attach work. Not checked: run to cursor, Windows, macOS | — |
 
 ## Slices
 1. Wait for CI run `52507003157` baseline result → R1, R3, R5 (Go/Rust/Erlang)
@@ -38,7 +38,7 @@ Stays the same: upstream `platform/`, `community-resources/`, `IdeaCommunityProp
 8. Add Redis / DragonflyDB support to `plugins/cobalt-db/` → R9
 
 ## Next step
-Fix breakages for the rest of the week after `cobalt-debug`. Then the user chooses the next part of the Kotlin layer for VS Code extensions.
+Fix the complaints of the review of 2026-12-31, in `~/agent-config/workspaces/cobalt-ide/.agents/trackers/cobalt-review-fixes.md`. Slice 1 starts after the user's go.
 
 ## Decisions
 - Product name `Cobalt` with separate `cobalt-customization/` module and `CobaltProperties.kt` (mirrors `AndroidStudioProperties`) — keeps upstream merges clean; rejected editing `community-resources/` directly.
