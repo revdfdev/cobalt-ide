@@ -54,7 +54,6 @@ open class CobaltProperties(private val communityHomeDir: Path) : IdeaCommunityP
       "intellij.javaFX.community",
       "intellij.groovy.scripting",
       "intellij.groovy.live.templates",
-      "intellij.vcs.git",
       "intellij.vcs.git.commit.modal",
       "intellij.vcs.github.plugin",
       "intellij.vcs.gitlab",
