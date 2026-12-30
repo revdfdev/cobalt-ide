@@ -46,25 +46,44 @@ internal class DapSuspendContext(
   }
 }
 
+/** One page of frames from `stackTrace`. [complete] is true when no deeper frame exists. */
+internal class DapFramePage(val frames: List<DapStackFrame>, val complete: Boolean)
+
 /**
- * One thread. The stopped thread gets its frames before the session shows the stop. Another thread loads its frames when the user selects it.
+ * One thread. The stopped thread gets its first page of frames before the session shows the stop.
+ * Another thread loads its frames when the user selects it. Deeper pages go to the same container until the stack is complete.
  */
 internal class DapExecutionStack(
   private val process: DapDebugProcess,
   val threadId: Int,
   name: String,
-  private val frames: List<DapStackFrame>?,
+  private val firstPage: DapFramePage?,
 ) : XExecutionStack(name) {
-  override fun getTopFrame(): XStackFrame? = frames?.firstOrNull()
+  override fun getTopFrame(): XStackFrame? = firstPage?.frames?.firstOrNull()
 
   override fun computeStackFrames(firstFrameIndex: Int, container: XStackFrameContainer) {
-    val loaded = frames
-    if (loaded != null) {
-      container.addStackFrames(loaded.drop(firstFrameIndex), true)
+    val page = firstPage
+    if (page == null) {
+      loadFrom(firstFrameIndex, container)
       return
     }
-    process.loadFrames(threadId).whenComplete { result, error ->
-      if (error != null) container.errorOccurred(errorMessage(error)) else container.addStackFrames(result.drop(firstFrameIndex), true)
+    container.addStackFrames(page.frames.drop(firstFrameIndex), page.complete)
+    if (!page.complete) {
+      loadFrom(maxOf(firstFrameIndex, page.frames.size), container)
+    }
+  }
+
+  private fun loadFrom(startFrame: Int, container: XStackFrameContainer) {
+    if (container.isObsolete) return
+    process.loadFrames(threadId, startFrame).whenComplete { result, error ->
+      if (error != null) {
+        container.errorOccurred(errorMessage(error))
+        return@whenComplete
+      }
+      container.addStackFrames(result.frames, result.complete)
+      if (!result.complete) {
+        loadFrom(startFrame + result.frames.size, container)
+      }
     }
   }
 }
@@ -102,7 +121,7 @@ internal class DapScopeGroup(private val process: DapDebugProcess, private val s
   override fun isAutoExpand(): Boolean = false
 
   override fun computeChildren(node: XCompositeNode) {
-    process.loadChildren(scope.variablesReference, node)
+    process.loadChildren(scope.variablesReference, scope.indexedVariables, node)
   }
 }
 
@@ -110,6 +129,7 @@ internal class DapScopeGroup(private val process: DapDebugProcess, private val s
  * A DAP variable or the result of an evaluation.
  *
  * [containerReference] is the reference of the parent. `setVariable` needs it, so an evaluation result has none.
+ * [indexedVariables] is the number of indexed children, if the adapter gives it. Then the children load in pages.
  */
 internal class DapValue(
   private val process: DapDebugProcess,
@@ -117,6 +137,7 @@ internal class DapValue(
   private val value: String,
   private val type: String?,
   private val variablesReference: Int,
+  private val indexedVariables: Int?,
   private val evaluateName: String?,
   private val containerReference: Int?,
 ) : XNamedValue(name) {
@@ -126,7 +147,7 @@ internal class DapValue(
 
   override fun computeChildren(node: XCompositeNode) {
     if (variablesReference > 0) {
-      process.loadChildren(variablesReference, node)
+      process.loadChildren(variablesReference, indexedVariables, node)
     }
     else {
       node.addChildren(XValueChildrenList(), true)

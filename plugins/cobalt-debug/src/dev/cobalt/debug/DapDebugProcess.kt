@@ -51,6 +51,7 @@ import org.eclipse.lsp4j.debug.StepOutArguments
 import org.eclipse.lsp4j.debug.StoppedEventArguments
 import org.eclipse.lsp4j.debug.TerminatedEventArguments
 import org.eclipse.lsp4j.debug.VariablesArguments
+import org.eclipse.lsp4j.debug.VariablesArgumentsFilter
 import org.eclipse.lsp4j.debug.services.IDebugProtocolClient
 import org.eclipse.lsp4j.debug.services.IDebugProtocolServer
 import java.util.concurrent.CompletableFuture
@@ -64,7 +65,8 @@ private val LOG = logger<DapDebugProcess>()
 
 private const val INITIALIZE_TIMEOUT_SECONDS = 30L
 private const val DISCONNECT_TIMEOUT_SECONDS = 5L
-private const val MAX_FRAMES = 256
+private const val FRAME_PAGE = 100
+private const val VARIABLE_PAGE = XCompositeNode.MAX_CHILDREN_TO_SHOW
 
 private typealias DapLineBreakpoint = XLineBreakpoint<DapBreakpointProperties>
 
@@ -162,6 +164,7 @@ internal class DapDebugProcess(
     pathFormat = "path"
     supportsVariableType = true
     supportsRunInTerminalRequest = false
+    supportsVariablePaging = true
     supportsStartDebuggingRequest = spec.kind == DebugAdapterKind.JS_DEBUG
   }
 
@@ -371,14 +374,27 @@ internal class DapDebugProcess(
 
   // region Frames and values
 
-  fun loadFrames(threadId: Int): CompletableFuture<List<DapStackFrame>> {
+  /**
+   * Loads frames from [startFrame]. An adapter without `supportsDelayedStackTraceLoading` gets one request for all frames,
+   * because it can ignore `startFrame` and send the top frames again.
+   */
+  fun loadFrames(threadId: Int, startFrame: Int = 0): CompletableFuture<DapFramePage> {
     val server = server ?: return notConnected()
+    val paged = capabilities.supportsDelayedStackTraceLoading == true
+    if (!paged && startFrame > 0) {
+      return CompletableFuture.completedFuture(DapFramePage(emptyList(), true))
+    }
     val arguments = StackTraceArguments().apply {
       this.threadId = threadId
-      startFrame = 0
-      levels = MAX_FRAMES
+      this.startFrame = startFrame
+      levels = if (paged) FRAME_PAGE else 0
     }
-    return server.stackTrace(arguments).thenApply { response -> response?.stackFrames.orEmpty().map { DapStackFrame(this, it) } }
+    return server.stackTrace(arguments).thenApply { response ->
+      val frames = response?.stackFrames.orEmpty().map { DapStackFrame(this, it) }
+      val total = response?.totalFrames
+      val complete = !paged || frames.size < FRAME_PAGE || (total != null && startFrame + frames.size >= total)
+      DapFramePage(frames, complete)
+    }
   }
 
   fun loadScopes(frameId: Int, node: XCompositeNode) {
@@ -387,7 +403,7 @@ internal class DapDebugProcess(
       .thenCompose { response ->
         val scopes = response?.scopes.orEmpty().toList()
         val first = scopes.firstOrNull() ?: return@thenCompose CompletableFuture.completedFuture(XValueChildrenList())
-        loadValues(first.variablesReference).thenApply { children ->
+        loadValues(VariablesArguments().apply { variablesReference = first.variablesReference }).thenApply { children ->
           for (scope in scopes.drop(1)) {
             children.addBottomGroup(DapScopeGroup(this, scope))
           }
@@ -399,20 +415,66 @@ internal class DapDebugProcess(
       }
   }
 
-  fun loadChildren(variablesReference: Int, node: XCompositeNode) {
-    loadValues(variablesReference).whenComplete { children, error ->
-      if (error != null) node.setErrorMessage(errorMessage(error)) else node.addChildren(children, true)
+  /**
+   * Loads the children of [variablesReference]. With more than [VARIABLE_PAGE] indexed children, it loads the named
+   * children first and then the indexed ones in pages. The user opens the next page from the "..." node.
+   */
+  fun loadChildren(variablesReference: Int, indexedVariables: Int?, node: XCompositeNode) {
+    val indexed = indexedVariables ?: 0
+    if (indexed <= VARIABLE_PAGE) {
+      loadValues(VariablesArguments().apply { this.variablesReference = variablesReference }).whenComplete { children, error ->
+        if (error != null) node.setErrorMessage(errorMessage(error)) else node.addChildren(children, true)
+      }
+      return
+    }
+    val named = VariablesArguments().apply {
+      this.variablesReference = variablesReference
+      filter = VariablesArgumentsFilter.NAMED
+    }
+    loadValues(named).whenComplete { children, error ->
+      if (error != null) {
+        node.setErrorMessage(errorMessage(error))
+        return@whenComplete
+      }
+      node.addChildren(children, false)
+      loadIndexedPage(variablesReference, indexed, 0, node)
     }
   }
 
-  private fun loadValues(variablesReference: Int): CompletableFuture<XValueChildrenList> {
+  private fun loadIndexedPage(variablesReference: Int, total: Int, start: Int, node: XCompositeNode) {
+    if (node.isObsolete) return
+    val count = minOf(VARIABLE_PAGE, total - start)
+    val arguments = VariablesArguments().apply {
+      this.variablesReference = variablesReference
+      filter = VariablesArgumentsFilter.INDEXED
+      this.start = start
+      this.count = count
+    }
+    loadValues(arguments).whenComplete { children, error ->
+      if (error != null) {
+        node.setErrorMessage(errorMessage(error))
+        return@whenComplete
+      }
+      val end = start + count
+      if (end >= total) {
+        node.addChildren(children, true)
+      }
+      else {
+        node.addChildren(children, false)
+        node.tooManyChildren(total - end) { loadIndexedPage(variablesReference, total, end, node) }
+      }
+    }
+  }
+
+  private fun loadValues(arguments: VariablesArguments): CompletableFuture<XValueChildrenList> {
     val server = server ?: return notConnected()
-    return server.variables(VariablesArguments().apply { this.variablesReference = variablesReference }).thenApply { response ->
+    val container = arguments.variablesReference
+    return server.variables(arguments).thenApply { response ->
       val children = XValueChildrenList()
       for (variable in response?.variables.orEmpty()) {
         children.add(DapValue(
           this, variable.name.orEmpty(), variable.value.orEmpty(), variable.type,
-          variable.variablesReference, variable.evaluateName, variablesReference,
+          variable.variablesReference, variable.indexedVariables, variable.evaluateName, container,
         ))
       }
       children
@@ -430,7 +492,9 @@ internal class DapDebugProcess(
       when {
         error != null -> callback.errorOccurred(errorMessage(error))
         response == null -> callback.errorOccurred(CobaltDebugBundle.message("evaluate.no.result"))
-        else -> callback.evaluated(DapValue(this, expression, response.result.orEmpty(), response.type, response.variablesReference, expression, null))
+        else -> callback.evaluated(DapValue(
+          this, expression, response.result.orEmpty(), response.type, response.variablesReference, response.indexedVariables, expression, null,
+        ))
       }
     }
   }
@@ -460,8 +524,8 @@ internal class DapDebugProcess(
         val threads = response?.threads.orEmpty().toList()
         val activeThread = threads.firstOrNull { it.id == requestedThread } ?: threads.firstOrNull()
                            ?: return@thenCompose CompletableFuture.completedFuture(null)
-        loadFrames(activeThread.id).thenApply<DapSuspendContext?> { frames ->
-          val active = DapExecutionStack(this, activeThread.id, threadName(activeThread), frames)
+        loadFrames(activeThread.id).thenApply<DapSuspendContext?> { page ->
+          val active = DapExecutionStack(this, activeThread.id, threadName(activeThread), page)
           val stacks = threads.map { if (it.id == activeThread.id) active else DapExecutionStack(this, it.id, threadName(it), null) }
           DapSuspendContext(active, stacks)
         }
@@ -518,7 +582,7 @@ internal class DapDebugProcess(
     }
     val configuration: Map<String, Any?> = LinkedHashMap(arguments.configuration.orEmpty())
     val childSpec = parent.child(endpoint, request, configuration)
-    val name = configuration["name"] as? String ?: session.sessionName
+    val name = jsonString(configuration["name"]) ?: session.sessionName
     val project = session.project
     ApplicationManager.getApplication().invokeLater {
       try {
@@ -544,8 +608,11 @@ internal class DapDebugProcess(
       onStopped(args)
     }
 
+    /** `allThreadsContinued` false means that only [ContinuedEventArguments.threadId] runs. The others stay stopped. */
     override fun continued(args: ContinuedEventArguments?) {
-      if (session.isSuspended) {
+      if (!session.isSuspended) return
+      val activeThread = (session.suspendContext as? DapSuspendContext)?.activeThreadId
+      if (args == null || args.allThreadsContinued != false || args.threadId == activeThread) {
         session.sessionResumed()
       }
     }
@@ -592,4 +659,44 @@ internal fun errorMessage(error: Throwable): String {
     cause = cause.cause!!
   }
   return cause.message ?: cause.javaClass.simpleName
+}
+
+/**
+ * Reads a string value of a `startDebugging` configuration.
+ * lsp4j can give the value as a Java string or as a Gson element, and the element prints as quoted JSON text.
+ */
+internal fun jsonString(value: Any?): String? {
+  if (value == null) return null
+  if (value is String) return value
+  val text = value.toString()
+  if (text.length < 2 || text.first() != '"' || text.last() != '"') return null
+  val end = text.length - 1
+  val result = StringBuilder(end)
+  var index = 1
+  while (index < end) {
+    val char = text[index]
+    if (char != '\\') {
+      result.append(char)
+      index++
+      continue
+    }
+    if (index + 1 >= end) return null
+    when (val escaped = text[index + 1]) {
+      '"', '\\', '/' -> result.append(escaped)
+      'b' -> result.append('\b')
+      'f' -> result.append('\u000C')
+      'n' -> result.append('\n')
+      'r' -> result.append('\r')
+      't' -> result.append('\t')
+      'u' -> {
+        if (index + 6 > end) return null
+        val code = text.substring(index + 2, index + 6).toIntOrNull(16) ?: return null
+        result.append(code.toChar())
+        index += 4
+      }
+      else -> return null
+    }
+    index += 2
+  }
+  return result.toString()
 }

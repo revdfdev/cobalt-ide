@@ -154,11 +154,12 @@ internal object DapLaunchSpecs {
   }
 
   private fun lldbArguments(options: CobaltDebugOptions, sessionName: String, workingDirectory: String): Map<String, Any?> {
-    val initCommands = DebugToolLocator.rustFormatterCommands()
+    val program = resolve(options.program.orEmpty().trim(), workingDirectory)
+    val initCommands = if (isRustBuild(program, workingDirectory)) DebugToolLocator.rustFormatterCommands() else emptyList()
     return when (options.request) {
       DebugRequest.LAUNCH -> linkedMapOf(
         "name" to sessionName,
-        "program" to resolve(options.program.orEmpty().trim(), workingDirectory),
+        "program" to program,
         "args" to ParametersListUtil.parse(options.programArguments.orEmpty()),
         "cwd" to workingDirectory,
         // The list form works with old and new versions of lldb-dap.
@@ -220,6 +221,15 @@ internal object DapLaunchSpecs {
 
   private fun workingDirectory(project: Project, options: CobaltDebugOptions): String =
     options.workingDirectory?.trim()?.takeIf { it.isNotEmpty() } ?: project.basePath ?: System.getProperty("user.home")
+
+  /**
+   * The Rust formatters need a `rustc` run, so only a Rust build gets them.
+   * A build is a Rust build when the working directory or a folder above the program has a `Cargo.toml`.
+   */
+  private fun isRustBuild(program: String, workingDirectory: String): Boolean {
+    val starts = listOfNotNull(File(workingDirectory), File(program).takeIf { program.isNotEmpty() }?.absoluteFile?.parentFile)
+    return starts.any { start -> generateSequence(start) { it.parentFile }.any { File(it, "Cargo.toml").isFile } }
+  }
 
   private fun resolve(program: String, workingDirectory: String): String {
     val file = File(program)
