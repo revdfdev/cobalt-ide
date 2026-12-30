@@ -65,7 +65,7 @@ runs:
         sudo swapon /mnt/swapfile
         free -h
     - name: Checkout JetBrains/android
-      uses: actions/checkout@v6.0.2
+      uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
       with:
         repository: JetBrains/android
         path: android
@@ -87,5 +87,11 @@ runs:
         free -h
     - name: Build
       shell: bash
+      env:
+        PRODUCT: ${{inputs.product}}
+        SYSTEM_PROPERTIES: ${{inputs.system_properties}}
       # language=bash
-      run: docker run --rm --user "$(id -u)" --volume "${PWD}:/community" ${{inputs.product}} ${{inputs.system_properties}}
+      run: |
+        # SYSTEM_PROPERTIES holds several arguments, so it is split on spaces. `set -f` stops glob expansion.
+        set -f
+        docker run --rm --user "$(id -u)" --volume "${PWD}:/community" "$PRODUCT" $SYSTEM_PROPERTIES

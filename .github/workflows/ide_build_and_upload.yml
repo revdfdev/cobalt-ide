@@ -31,7 +31,7 @@ jobs:
   distributions:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
       - uses: ./.github/actions/build_ide
         with:
           product: ${{inputs.product}}
@@ -59,7 +59,7 @@ jobs:
           suffix: -aarch64.sit
           artifacts_dir: ${{inputs.artifacts_dir}}
       - name: Upload .dmg build scripts
-        uses: actions/upload-artifact@v6.0.0
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: ${{inputs.upload_artifacts}}
         with:
           name: dmg-build-scripts
@@ -71,13 +71,13 @@ jobs:
     needs: distributions
     if: ${{inputs.upload_artifacts}}
     steps:
-      - uses: actions/checkout@v6.0.2
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
       - name: Download .dmg build scripts
-        uses: actions/download-artifact@v7.0.0
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: dmg-build-scripts
       - name: Download aarch64.sit
-        uses: actions/download-artifact@v7.0.0
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: mac-aarch64.sit-unsigned
       - name: Build aarch64.dmg
