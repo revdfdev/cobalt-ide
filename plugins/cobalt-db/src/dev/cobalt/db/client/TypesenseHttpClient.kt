@@ -5,6 +5,7 @@ import dev.cobalt.db.model.DbClient
 import dev.cobalt.db.model.DbConnectionConfig
 import dev.cobalt.db.model.DbQueryResult
 import dev.cobalt.db.model.READ_TIMEOUT_MS
+import java.io.InputStream
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -47,9 +48,9 @@ class TypesenseHttpClient : DbClient {
       else -> builder.GET()
     }
 
-    val resp = sharedHttpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+    val resp = sharedHttpClient.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream())
+    val text = resp.readBoundedText()
     val elapsed = (System.nanoTime() - start) / 1_000_000
-    val text = resp.body().orEmpty()
     if (resp.statusCode() !in 200..299) {
       error("Typesense HTTP ${resp.statusCode()}: ${text.trim()}")
     }
@@ -65,6 +66,15 @@ class TypesenseHttpClient : DbClient {
 internal val sharedHttpClient: HttpClient = HttpClient.newBuilder()
   .connectTimeout(Duration.ofMillis(CONNECT_TIMEOUT_MS.toLong()))
   .build()
+
+private const val MAX_HTTP_BODY_BYTES = 64 * 1024 * 1024
+
+/** The server decides the size of the body, so the read stops at [MAX_HTTP_BODY_BYTES]. */
+internal fun HttpResponse<InputStream>.readBoundedText(): String = body().use { stream ->
+  val bytes = stream.readNBytes(MAX_HTTP_BODY_BYTES + 1)
+  if (bytes.size > MAX_HTTP_BODY_BYTES) error("HTTP response is larger than ${MAX_HTTP_BODY_BYTES / (1024 * 1024)} MB")
+  String(bytes, StandardCharsets.UTF_8)
+}
 
 internal fun parseHttpQuery(raw: String): Triple<String, String, String> {
   val lines = raw.trim().lines()

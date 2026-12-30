@@ -49,9 +49,9 @@ class ElasticsearchHttpClient : DbClient {
               else builder.method(method, HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
     }
 
-    val resp = sharedHttpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+    val resp = sharedHttpClient.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream())
+    val text = resp.readBoundedText()
     val elapsed = (System.nanoTime() - start) / 1_000_000
-    val text = resp.body().orEmpty()
     if (resp.statusCode() !in 200..299) {
       error("Elasticsearch HTTP ${resp.statusCode()}: ${text.trim()}")
     }

@@ -17,6 +17,9 @@ import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.util.UUID
 
+private const val MAX_TYPE_DEPTH = 64
+private const val MAX_COLUMNS = 32_768
+
 /**
  * Pure-Kotlin CQL native binary protocol v4 client for ScyllaDB and Cassandra.
  * Supports STARTUP, PLAIN SASL authentication, TLS, and QUERY / ROWS decoding.
@@ -133,7 +136,7 @@ class ScyllaCqlClient : DbClient {
     if (bb.remaining() < 8) error("Truncated CQL ROWS metadata")
     val flags = bb.int
     val colCount = bb.int
-    if (colCount < 0) error("Invalid CQL column count: $colCount")
+    if (colCount !in 0..MAX_COLUMNS) error("Invalid CQL column count: $colCount")
     val globalTablesSpec = (flags and 0x0001) != 0
     val hasMorePages = (flags and 0x0002) != 0
     val noMetadata = (flags and 0x0004) != 0
@@ -169,6 +172,7 @@ class ScyllaCqlClient : DbClient {
     if (bb.remaining() < 4) error("Truncated CQL row count")
     val rowCount = bb.int
     if (rowCount < 0) error("Invalid CQL row count: $rowCount")
+    if (colCount == 0 && rowCount > MAX_RESULT_ROWS) error("Invalid CQL row count: $rowCount")
     val rows = mutableListOf<List<String>>()
     repeat(rowCount) {
       val row = ArrayList<String>(colCount)
@@ -189,20 +193,22 @@ class ScyllaCqlClient : DbClient {
     return DbQueryResult(columns, rows, elapsedMs = elapsed)
   }
 
-  private fun readTypeCode(bb: ByteBuffer): Int {
+  /** CQL types nest. The server controls the depth, so a limit keeps the recursion off the end of the stack. */
+  private fun readTypeCode(bb: ByteBuffer, depth: Int = 0): Int {
+    if (depth > MAX_TYPE_DEPTH) error("CQL type nests too deep")
     val code = bb.short.toInt() and 0xFFFF
     when (code) {
       0x0000 -> readShortString(bb) // custom
-      0x0020, 0x0022 -> readTypeCode(bb) // list, set
-      0x0021 -> { readTypeCode(bb); readTypeCode(bb) } // map
+      0x0020, 0x0022 -> readTypeCode(bb, depth + 1) // list, set
+      0x0021 -> { readTypeCode(bb, depth + 1); readTypeCode(bb, depth + 1) } // map
       0x0030 -> { // UDT
         readShortString(bb); readShortString(bb)
         val n = bb.short.toInt() and 0xFFFF
-        repeat(n) { readShortString(bb); readTypeCode(bb) }
+        repeat(n) { readShortString(bb); readTypeCode(bb, depth + 1) }
       }
       0x0031 -> { // tuple
         val n = bb.short.toInt() and 0xFFFF
-        repeat(n) { readTypeCode(bb) }
+        repeat(n) { readTypeCode(bb, depth + 1) }
       }
     }
     return code
