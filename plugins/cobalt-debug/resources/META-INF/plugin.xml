@@ -1,0 +1,44 @@
+<idea-plugin>
+  <id>dev.cobalt.debug</id>
+  <name>Cobalt Debug</name>
+  <category>Debugging</category>
+  <description><![CDATA[
+    Debugs Go, Rust, C, C++, Node.js, JavaScript and TypeScript through the Debug Adapter Protocol.
+    It uses Delve, lldb-dap, GDB and js-debug in the IDE debugger.
+  ]]></description>
+  <vendor>Cobalt</vendor>
+
+  <dependencies>
+    <module name="intellij.platform.core"/>
+    <module name="intellij.platform.core.impl"/>
+    <module name="intellij.platform.core.ui"/>
+    <module name="intellij.platform.ide"/>
+    <module name="intellij.platform.ide.core"/>
+    <module name="intellij.platform.lang"/>
+    <module name="intellij.platform.lang.impl"/>
+    <module name="intellij.platform.projectModel"/>
+    <module name="intellij.platform.util.ui"/>
+    <module name="intellij.platform.analysis"/>
+    <module name="intellij.platform.execution"/>
+    <module name="intellij.platform.consoleView"/>
+    <module name="intellij.platform.debugger"/>
+    <module name="intellij.libraries.eclipse.lsp4j.debug"/>
+    <module name="intellij.libraries.eclipse.lsp4j.jsonrpc.debug"/>
+    <module name="intellij.libraries.eclipse.lsp4j.jsonrpc"/>
+  </dependencies>
+
+  <extensions defaultExtensionNs="com.intellij">
+    <errorHandler implementation="dev.cobalt.customization.CobaltErrorReportSubmitter"/>
+    <configurationType implementation="dev.cobalt.debug.CobaltDebugConfigurationType"/>
+    <programRunner implementation="dev.cobalt.debug.CobaltDebugRunner"/>
+    <xdebugger.breakpointType implementation="dev.cobalt.debug.DapLineBreakpointType"/>
+    <applicationConfigurable parentId="tools"
+                             id="dev.cobalt.debug"
+                             instance="dev.cobalt.debug.CobaltDebugConfigurable"
+                             key="settings.title"
+                             bundle="messages.CobaltDebugBundle"/>
+  </extensions>
+
+  <resource-bundle>messages.CobaltDebugBundle</resource-bundle>
+  <content namespace="jetbrains"/>
+</idea-plugin>

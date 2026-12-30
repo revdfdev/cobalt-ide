@@ -1330,6 +1330,7 @@ plugins/classic-ui intellij.classic.ui
 plugins/cobalt-ai intellij.cobalt.ai
 plugins/cobalt-cpp intellij.cobalt.cpp
 plugins/cobalt-db intellij.cobalt.db
+plugins/cobalt-debug intellij.cobalt.debug
 plugins/cobalt-erlang intellij.cobalt.erlang
 plugins/cobalt-go intellij.cobalt.go
 plugins/cobalt-ocaml intellij.cobalt.ocaml

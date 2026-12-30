@@ -1,0 +1,52 @@
+load("@community//build:jps_module.bzl", "jps_module")
+load("@rules_jvm//:jvm.bzl", "jvm_library")
+
+### auto-generated section `build intellij.cobalt.debug` start
+jvm_library(
+    name = "cobalt-debug",
+    srcs = glob(
+        [
+            "src/**/*.kt",
+            "src/**/*.java",
+            "src/**/*.form",
+        ],
+        allow_empty = True,
+    ),
+    module_name = "intellij.cobalt.debug",
+    resource_strip_prefix = "resources",
+    resources = glob(
+        ["resources/**/*"],
+    ),
+    visibility = ["//visibility:public"],
+    deps = [
+        # do not sort,
+        "@lib//:kotlin-stdlib",
+        "//platform/core-api:core",
+        "//platform/core-impl",
+        "//platform/core-ui",
+        "//platform/platform-api:ide",
+        "//platform/ide-core",
+        "//platform/platform-util-io:ide-util-io",
+        "//platform/lang-api:lang",
+        "//platform/lang-impl",
+        "//platform/projectModel-api:projectModel",
+        "//platform/util",
+        "//platform/util:util-ui",
+        "//platform/analysis-api:analysis",
+        "//platform/execution",
+        "//platform/consoleView",
+        "//platform/xdebugger-api:debugger",
+        "//libraries/lsp4j/debug",
+        "//libraries/lsp4j/jsonrpc-debug:libraries-eclipse-lsp4j-jsonrpc-debug",
+        "//libraries/lsp4j/jsonrpc",
+    ],
+)
+### auto-generated section `build intellij.cobalt.debug` end
+
+### auto-generated section `iml intellij.cobalt.debug` start
+jps_module(
+    name = "intellij.cobalt.debug",
+    descriptors = ["resources/META-INF/plugin.xml"],
+    target = "cobalt-debug",
+)
+### auto-generated section `iml intellij.cobalt.debug` end
