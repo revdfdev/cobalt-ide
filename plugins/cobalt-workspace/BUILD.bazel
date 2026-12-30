@@ -27,12 +27,16 @@ jvm_library(
         "//platform/core-ui",
         "//platform/platform-api:ide",
         "//platform/ide-core",
+        "//platform/ide-core-impl",
+        "//platform/platform-impl:ide-impl",
+        "//platform/non-modal-welcome-screen",
         "//platform/platform-util-io:ide-util-io",
         "//platform/lang-api:lang",
         "//platform/lang-core",
         "//platform/lang-impl",
         "//platform/projectModel-api:projectModel",
         "//platform/util:util-ui",
+        "//platform/welcome-screen",
     ],
 )
 ### auto-generated section `build intellij.cobalt.workspace` end

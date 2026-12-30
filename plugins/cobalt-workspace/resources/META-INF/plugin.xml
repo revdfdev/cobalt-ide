@@ -15,19 +15,28 @@
     <module name="intellij.platform.core.ui"/>
     <module name="intellij.platform.ide"/>
     <module name="intellij.platform.ide.core"/>
+    <module name="intellij.platform.ide.core.impl"/>
+    <module name="intellij.platform.ide.impl"/>
+    <module name="intellij.platform.ide.nonModalWelcomeScreen"/>
     <module name="intellij.platform.lang"/>
     <module name="intellij.platform.lang.core"/>
     <module name="intellij.platform.lang.impl"/>
     <module name="intellij.platform.projectModel"/>
     <module name="intellij.platform.util.ui"/>
+    <module name="intellij.platform.welcomeScreen"/>
   </dependencies>
 
   <extensions defaultExtensionNs="com.intellij">
     <errorHandler implementation="dev.cobalt.customization.CobaltErrorReportSubmitter"/>
     <notificationGroup id="Cobalt Workspace" displayType="BALLOON"/>
+    <platform.ide.welcomeScreenFeatureUi implementation="dev.cobalt.workspace.WelcomePageFeature"/>
   </extensions>
 
   <actions resource-bundle="messages.CobaltWorkspaceBundle">
+    <action id="Cobalt.NewWindow"
+            class="dev.cobalt.workspace.NewWindowAction">
+      <add-to-group group-id="FileOpenGroup" anchor="first"/>
+    </action>
     <action id="Cobalt.AddFolderToWorkspace"
             class="dev.cobalt.workspace.AddFolderToWorkspaceAction">
       <add-to-group group-id="FileOpenGroup" anchor="after" relative-to-action="OpenFile"/>
