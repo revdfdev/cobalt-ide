@@ -20,6 +20,9 @@
 - Cobalt keeps the Android modules, because the owner wants Android support. The Android work starts after the one-week pause. (project owner, 2027-01-01; where: `android/`)
 - Cobalt gets its own Python support. The PyCharm modules stay in the repository. The Python work starts after the one-week pause. (project owner, 2027-01-01; where: `python/`)
 - Cobalt keeps multi-folder workspaces. (project owner, 2027-01-01; where: `plugins/cobalt-workspace`)
+- When a project is open, opening a folder asks "This Window / New Window / Add to Workspace", as in GoLand. An added folder is removed from the workspace without a new window. (project owner, 2027-01-01; where: `CobaltFolderAttachProcessor.kt` and `plugin.xml` in `plugins/cobalt-workspace`)
+- Cobalt has both the VS Code explorer and the IntelliJ Project view. The user picks one on the first start and can switch at any time. (project owner, 2027-01-01; where: `CobaltExplorerPane.kt`, `CobaltLayout.kt` and the welcome window in `plugins/cobalt-workspace`)
+- The main folder of a project stays in the workspace, because it holds the `.idea` folder. (project owner, 2027-01-01; where: `RemoveFolderFromWorkspaceAction` in `plugins/cobalt-workspace`)
 - VSIX becomes the plugin system of Cobalt in the future. A Kotlin layer connects the VSIX extensions to the IDE. The JetBrains Marketplace stays until then. (project owner, 2026-12-30; where: `plugins/cobalt-vscode-host`)
 
 ## Release
