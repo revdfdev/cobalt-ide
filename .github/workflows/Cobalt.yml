@@ -140,6 +140,23 @@ jobs:
           pattern: '*-unsigned'
           merge-multiple: true
 
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          path: source
+
+      - name: Build the AppImage
+        env:
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # appimagetool makes the .zsync file with zsyncmake.
+          sudo apt-get update -q
+          sudo apt-get install -y -q zsync
+          sudo mkdir -p /mnt/cobalt-appimage
+          sudo chown "$(id -u):$(id -g)" /mnt/cobalt-appimage
+          build="$(sh source/.github/scripts/build-number.sh)"
+          source/.github/scripts/build-appimage.sh "release-artifacts/cobalt-${build}.tar.gz" "${TAG#cobalt/v}" /mnt/cobalt-appimage release-artifacts
+
       - name: Generate SHA256SUMS
         run: |
           cd release-artifacts
