@@ -66,6 +66,31 @@ Cobalt is early software from one maintainer. Read this before you install it:
 
 ---
 
+## Install and Update
+
+Each release on the [Releases](https://github.com/revdfdev/cobalt-ide/releases) page has these files. All updates come from GitHub. The update check asks no other server.
+
+| Package | Install | Update |
+|---|---|---|
+| Linux `.tar.gz` | Unpack it, then start `cobalt/bin/cobalt`. | Help > Check for Updates downloads a patch from GitHub. The folder must be writable. |
+| Linux `.deb` | Add the APT source below, then run `sudo apt install cobalt-ide`. | `sudo apt update && sudo apt upgrade` |
+| Linux AppImage | Make `Cobalt-<version>-x86_64.AppImage` executable and start it. | AppImageUpdate downloads only the changed parts. |
+| Windows `.exe` | Start the installer. | Help > Check for Updates downloads a patch from GitHub. |
+| macOS `.dmg` | Drag Cobalt to Applications. | Help > Check for Updates shows the new release. Download the full `.dmg`. |
+
+The APT source:
+
+```sh
+sudo curl -fsSLo /usr/share/keyrings/cobalt-archive-keyring.gpg \
+  https://github.com/revdfdev/cobalt-ide/releases/download/apt/cobalt-archive-keyring.gpg
+echo "deb [signed-by=/usr/share/keyrings/cobalt-archive-keyring.gpg] https://github.com/revdfdev/cobalt-ide/releases/download/apt ./" \
+  | sudo tee /etc/apt/sources.list.d/cobalt.list
+```
+
+The updates start with the first release after `cobalt/v0.0.2`. The releases up to `cobalt/v0.0.2` cannot update themselves, so install the next release once by hand.
+
+---
+
 ## Everything in One Window
 
 | Capability | Status | What you get |
@@ -208,9 +233,11 @@ Trigger the **Cobalt IDE** workflow ([`Cobalt.yml`](.github/workflows/Cobalt.yml
   4. Verify **`Cobalt.yml`** is green before building new features.
 
 Artifacts are produced for:
-- **Linux** (`.tar.gz`)
-- **Windows** (`.exe` / `.zip`)
-- **macOS** (`.sit`. The `.dmg` needs a macOS runner, so CI does not make it.)
+- **Linux** (`.tar.gz`, AppImage, and `.deb` in the `apt` release)
+- **Windows** (`.exe`)
+- **macOS** (`.dmg`, or the `.sit` when GitHub has no free macOS runner)
+
+A tag build also uploads `updates.xml` and the Linux and Windows patches to the `updates` release. The `apt` job needs the GPG key of the APT index in the secret `APT_GPG_PRIVATE_KEY`, and its passphrase, if any, in `APT_GPG_PASSPHRASE`.
 
 Only the Linux package is tested. CI runs no tests before it uploads the packages.
 

@@ -226,3 +226,43 @@ jobs:
           export JAVA_HOME="$JAVA_HOME_17_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
           .github/scripts/publish-update.sh "$TAG" "$(sh .github/scripts/build-number.sh)" update-artifacts updater/build/libs/updater-full.jar /mnt/cobalt-update
+
+  apt:
+    needs: release
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
+    # Two tag builds must not change the APT index at the same time.
+    concurrency:
+      group: apt-repository
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Download the Linux build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: linux.tar.gz-unsigned
+          path: apt-artifacts
+      - name: Import the signing key
+        env:
+          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+        run: |
+          if [ -z "$APT_GPG_PRIVATE_KEY" ]; then
+            echo "::error::The secret APT_GPG_PRIVATE_KEY is not set, so no .deb is published."
+            exit 1
+          fi
+          gpg --batch --import <<< "$APT_GPG_PRIVATE_KEY"
+      - name: Publish the .deb
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          APT_GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q apt-utils
+          sudo mkdir -p /mnt/cobalt-apt
+          sudo chown "$(id -u):$(id -g)" /mnt/cobalt-apt
+          build="$(sh .github/scripts/build-number.sh)"
+          .github/scripts/publish-apt.sh "$TAG" "$build" "apt-artifacts/cobalt-${build}.tar.gz" /mnt/cobalt-apt
