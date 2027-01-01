@@ -23,6 +23,7 @@ jvm_library(
         "@lib//:kotlin-stdlib",
         "//libraries/kotlinx/coroutines/core",
         "//platform/analysis-api:analysis",
+        "//platform/consoleView",
         "//platform/core-api:core",
         "//platform/core-impl",
         "//platform/core-ui",
