@@ -88,7 +88,7 @@ internal class BreakpointsSection(private val project: Project) : JPanel(BorderL
 }
 
 private class BreakpointRenderer : CheckboxTree.CheckboxTreeCellRenderer() {
-  override fun customizeRenderer(tree: JTree, value: Any?, selected: Boolean, expanded: Boolean, leaf: Boolean, row: Int, hasFocus: Boolean) {
+  override fun customizeRenderer(tree: JTree, value: Any, selected: Boolean, expanded: Boolean, leaf: Boolean, row: Int, hasFocus: Boolean) {
     val breakpoint = (value as? CheckedTreeNode)?.userObject as? XLineBreakpoint<*> ?: return
     val fileName = breakpoint.fileUrl.substringAfterLast('/')
     val directory = breakpoint.fileUrl.substringBeforeLast('/').substringAfterLast('/')
