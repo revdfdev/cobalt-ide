@@ -3,8 +3,8 @@
   <name>Cobalt Run</name>
   <category>Build Tools</category>
   <description><![CDATA[
-    Run configurations for Go, Rust, Erlang, Node.js, Vite, Next.js, NestJS, Vue, Svelte, OCaml, and C/C++ projects.
-    Cobalt Run detects the project files and adds a configuration to the main toolbar.
+    Runs Go, Rust, Erlang, Node.js, Vite, Next.js, NestJS, Vue, Svelte, OCaml, C/C++, Python, shell script and Makefile projects.
+    Cobalt Run finds what can run in each workspace folder and runs it in a terminal view, with no run configuration.
   ]]></description>
   <vendor>Cobalt</vendor>
 
@@ -22,14 +22,12 @@
     <module name="intellij.platform.lang"/>
     <module name="intellij.platform.lang.impl"/>
     <module name="intellij.platform.projectModel"/>
+    <module name="intellij.platform.terminal"/>
     <module name="intellij.platform.util.ui"/>
   </dependencies>
 
   <extensions defaultExtensionNs="com.intellij">
     <errorHandler implementation="dev.cobalt.customization.CobaltErrorReportSubmitter"/>
-    <configurationType implementation="dev.cobalt.run.CobaltRunConfigurationType"/>
-    <runConfigurationProducer implementation="dev.cobalt.run.CobaltRunConfigurationProducer"/>
-    <postStartupActivity implementation="dev.cobalt.run.CobaltRunStartupActivity"/>
     <toolWindow id="Cobalt Run"
                 anchor="bottom"
                 icon="AllIcons.Actions.Execute"

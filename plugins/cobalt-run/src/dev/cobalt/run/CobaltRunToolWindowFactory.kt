@@ -1,59 +1,68 @@
 package dev.cobalt.run
 
-import com.intellij.execution.ProgramRunnerUtil
-import com.intellij.execution.RunManager
 import com.intellij.execution.configuration.EnvironmentVariablesTextFieldWithBrowseButton
-import com.intellij.execution.executors.DefaultRunExecutor
-import com.intellij.execution.impl.EditConfigurationsDialog
+import com.intellij.openapi.Disposable
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.EDT
+import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.ui.ComboBox
+import com.intellij.openapi.roots.ModuleRootEvent
+import com.intellij.openapi.roots.ModuleRootListener
 import com.intellij.openapi.wm.ToolWindow
 import com.intellij.openapi.wm.ToolWindowFactory
-import com.intellij.ui.DocumentAdapter
+import com.intellij.ui.ColoredListCellRenderer
+import com.intellij.ui.DoubleClickListener
 import com.intellij.ui.JBColor
+import com.intellij.ui.SimpleTextAttributes
 import com.intellij.ui.components.JBLabel
+import com.intellij.ui.components.JBList
 import com.intellij.ui.components.JBPanel
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextField
 import com.intellij.ui.content.ContentFactory
+import com.intellij.util.concurrency.annotations.RequiresEdt
+import com.intellij.util.execution.ParametersListUtil
 import com.intellij.util.ui.JBUI
-import com.intellij.util.ui.UIUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.awt.BorderLayout
 import java.awt.FlowLayout
-import java.awt.Font
 import java.awt.GridBagConstraints
 import java.awt.GridBagLayout
-import javax.swing.DefaultComboBoxModel
+import java.awt.event.KeyAdapter
+import java.awt.event.KeyEvent
+import java.awt.event.MouseEvent
+import javax.swing.DefaultListModel
 import javax.swing.JButton
 import javax.swing.JComponent
+import javax.swing.JList
 import javax.swing.JPanel
 import javax.swing.JToggleButton
-import javax.swing.event.DocumentEvent
+import javax.swing.ListSelectionModel
 
 class CobaltRunToolWindowFactory : ToolWindowFactory, DumbAware {
   override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
-    val scrollPane = JBScrollPane(CobaltRunPanel(project)).apply { border = JBUI.Borders.empty() }
-    toolWindow.contentManager.addContent(ContentFactory.getInstance().createContent(scrollPane, "", false))
+    val panel = CobaltRunPanel(project)
+    val content = ContentFactory.getInstance().createContent(panel, CobaltRunBundle.message("run.toolwindow.targets"), false).apply {
+      isCloseable = false
+      setDisposer(panel)
+    }
+    toolWindow.contentManager.addContent(content)
+    panel.start()
   }
 }
 
-/** Selects a detected action and starts it as a run configuration. The Run tool window shows the output. */
-private class CobaltRunPanel(private val project: Project) : JBPanel<CobaltRunPanel>(BorderLayout()) {
-  private val dirModel = DefaultComboBoxModel<String>()
-  private val dirBox = ComboBox(dirModel)
-  private val actionModel = DefaultComboBoxModel<DetectedRunAction>()
-  private val actionBox = ComboBox(actionModel)
-  private val previewField = JBTextField().apply {
-    isEditable = false
-    font = Font(Font.MONOSPACED, Font.PLAIN, UIUtil.getLabelFont().size)
+/** Lists what can run in the workspace. Run, a double-click or Enter starts the selected target in a tab of its own. */
+private class CobaltRunPanel(private val project: Project) : JBPanel<CobaltRunPanel>(BorderLayout()), Disposable {
+  private val targetModel = DefaultListModel<RunTarget>()
+  private val targetList = JBList(targetModel).apply {
+    selectionMode = ListSelectionModel.SINGLE_SELECTION
+    cellRenderer = TargetRenderer()
   }
   private val hintLabel = JBLabel().apply { foreground = JBColor.ORANGE.darker() }
   private val extraArgsField = JBTextField("", 30)
@@ -64,15 +73,6 @@ private class CobaltRunPanel(private val project: Project) : JBPanel<CobaltRunPa
   init {
     border = JBUI.Borders.empty(6)
 
-    val actionRow = JBPanel<JBPanel<*>>(BorderLayout(4, 0)).apply {
-      add(actionBox, BorderLayout.CENTER)
-      add(JButton(CobaltRunBundle.message("run.toolwindow.refresh")).apply { addActionListener { refreshDirs() } }, BorderLayout.EAST)
-    }
-    val form = JPanel(GridBagLayout()).apply {
-      addField(0, "run.toolwindow.action", actionRow)
-      addField(1, "run.toolwindow.preview", previewField)
-      addField(2, "run.toolwindow.workdir", dirBox)
-    }
     val advancedPanel = JPanel(GridBagLayout()).apply {
       isVisible = false
       addField(0, "run.toolwindow.args", extraArgsField)
@@ -80,29 +80,48 @@ private class CobaltRunPanel(private val project: Project) : JBPanel<CobaltRunPa
     }
     val buttons = JBPanel<JBPanel<*>>(FlowLayout(FlowLayout.LEFT, 4, 0)).apply {
       add(runButton)
-      add(JButton(CobaltRunBundle.message("run.toolwindow.edit")).apply { addActionListener { EditConfigurationsDialog(project).show() } })
+      add(JButton(CobaltRunBundle.message("run.toolwindow.refresh")).apply { addActionListener { refresh() } })
       add(JToggleButton(CobaltRunBundle.message("run.toolwindow.advanced")).apply {
         addActionListener { advancedPanel.isVisible = isSelected }
       })
     }
 
+    add(JBScrollPane(targetList), BorderLayout.CENTER)
     add(JBPanel<JBPanel<*>>(BorderLayout(0, 4)).apply {
-      add(form, BorderLayout.NORTH)
-      add(advancedPanel, BorderLayout.CENTER)
-      add(JBPanel<JBPanel<*>>(BorderLayout(0, 2)).apply {
-        add(buttons, BorderLayout.NORTH)
-        add(hintLabel, BorderLayout.SOUTH)
-      }, BorderLayout.SOUTH)
-    }, BorderLayout.NORTH)
+      add(advancedPanel, BorderLayout.NORTH)
+      add(buttons, BorderLayout.CENTER)
+      add(hintLabel, BorderLayout.SOUTH)
+    }, BorderLayout.SOUTH)
 
-    dirBox.addActionListener { refreshActions() }
-    actionBox.addActionListener { updatePreview() }
-    extraArgsField.document.addDocumentListener(object : DocumentAdapter() {
-      override fun textChanged(e: DocumentEvent) = updatePreview()
+    targetList.addListSelectionListener { updateHint() }
+    targetList.addKeyListener(object : KeyAdapter() {
+      override fun keyPressed(e: KeyEvent) {
+        if (e.keyCode == KeyEvent.VK_ENTER) runSelected()
+      }
     })
+    object : DoubleClickListener() {
+      override fun onDoubleClick(event: MouseEvent): Boolean {
+        runSelected()
+        return true
+      }
+    }.installOn(targetList)
     runButton.addActionListener { runSelected() }
+    updateHint()
+  }
 
-    refreshDirs()
+  /** Starts the first search and follows the changes of the workspace folders. Call it after the panel has its disposer. */
+  @RequiresEdt
+  fun start() {
+    project.messageBus.connect(this).subscribe(ModuleRootListener.TOPIC, object : ModuleRootListener {
+      override fun rootsChanged(event: ModuleRootEvent) {
+        ApplicationManager.getApplication().invokeLater({ refresh() }, ModalityState.any(), project.disposed)
+      }
+    })
+    refresh()
+  }
+
+  override fun dispose() {
+    refreshJob?.cancel()
   }
 
   private fun JPanel.addField(row: Int, labelKey: String, field: JComponent) {
@@ -116,52 +135,64 @@ private class CobaltRunPanel(private val project: Project) : JBPanel<CobaltRunPa
   }
 
   /** The search reads the disk, so it runs off the EDT. A new search cancels the search before it. */
-  private fun refreshDirs() {
+  @RequiresEdt
+  private fun refresh() {
     refreshJob?.cancel()
+    targetList.emptyText.text = CobaltRunBundle.message("run.toolwindow.searching")
     refreshJob = project.service<CobaltRunScope>().scope.launch {
       val roots = readAction { CobaltProjectDetector.workspaceDirs(project) }
-      val dirs = withContext(Dispatchers.IO) { CobaltProjectDetector.findProjectDirs(roots) }
-      withContext(Dispatchers.EDT) { showDirs(dirs) }
+      val targets = withContext(Dispatchers.IO) { CobaltProjectDetector.findTargets(roots) }
+      withContext(Dispatchers.EDT) { showTargets(roots.isEmpty(), targets) }
     }
   }
 
-  private fun showDirs(dirs: List<String>) {
-    val prev = dirBox.selectedItem as? String
-    dirModel.removeAllElements()
-    dirs.forEach(dirModel::addElement)
-    if (prev != null && prev in dirs) {
-      dirBox.selectedItem = prev
+  @RequiresEdt
+  private fun showTargets(noFolders: Boolean, targets: List<RunTarget>) {
+    val previous = targetList.selectedValue
+    targetModel.clear()
+    targets.forEach(targetModel::addElement)
+    val emptyText = targetList.emptyText
+    emptyText.clear()
+    if (noFolders) {
+      emptyText.appendLine(CobaltRunBundle.message("run.toolwindow.no.folders"))
     }
-    refreshActions()
+    else {
+      emptyText.appendLine(CobaltRunBundle.message("run.toolwindow.nothing.to.run"))
+      emptyText.appendLine(CobaltRunBundle.message("run.toolwindow.nothing.to.run.details"), SimpleTextAttributes.GRAYED_ATTRIBUTES, null)
+    }
+    val index = targets.indexOf(previous).takeIf { it >= 0 } ?: 0
+    if (targets.isNotEmpty()) targetList.selectedIndex = index
+    updateHint()
   }
 
-  private fun refreshActions() {
-    actionModel.removeAllElements()
-    val dir = dirBox.selectedItem as? String
-    if (dir != null) CobaltProjectDetector.detectActions(dir).forEach(actionModel::addElement)
-    updatePreview()
-  }
-
-  private fun updatePreview() {
-    val action = actionBox.selectedItem as? DetectedRunAction
-    runButton.isEnabled = action != null
-    previewField.text = action?.let(::commandLine).orEmpty()
+  private fun updateHint() {
+    val target = targetList.selectedValue
+    runButton.isEnabled = target != null
     hintLabel.text = when {
-      action == null -> CobaltRunBundle.message("run.toolwindow.no.actions")
-      CobaltProjectDetector.findBinary(action.binary) == null ->
-        CobaltRunBundle.message("run.toolwindow.tool.missing", action.binary, action.installHint)
+      target == null -> ""
+      CobaltProjectDetector.findBinary(target.action.binary) == null ->
+        CobaltRunBundle.message("run.toolwindow.tool.missing", target.action.binary, target.action.installHint)
       else -> ""
     }
   }
 
-  private fun commandLine(action: DetectedRunAction): String =
-    listOf(action.commandLine, extraArgsField.text.trim()).filter(String::isNotEmpty).joinToString(" ")
-
   private fun runSelected() {
-    val action = actionBox.selectedItem as? DetectedRunAction ?: return
-    val dir = dirBox.selectedItem as? String ?: return
-    val settings = CobaltRunConfigurations.findOrAdd(project, dir, action, commandLine(action), environmentField.data)
-    RunManager.getInstance(project).selectedConfiguration = settings
-    ProgramRunnerUtil.executeConfiguration(settings, DefaultRunExecutor.getRunExecutorInstance())
+    val target = targetList.selectedValue ?: return
+    val request = RunRequest(
+      target = target,
+      extraArgs = ParametersListUtil.parse(extraArgsField.text.trim()),
+      environment = environmentField.envs,
+      passParentEnvironment = environmentField.isPassParentEnvs,
+    )
+    project.service<CobaltRunner>().run(request)
+  }
+}
+
+private class TargetRenderer : ColoredListCellRenderer<RunTarget>() {
+  override fun customizeCellRenderer(list: JList<out RunTarget>, value: RunTarget?, index: Int, selected: Boolean, hasFocus: Boolean) {
+    value ?: return
+    append(value.action.label)
+    append("   ${value.displayDirectory}", SimpleTextAttributes.GRAYED_ATTRIBUTES)
+    append("   ${value.action.commandLine}", SimpleTextAttributes.GRAYED_SMALL_ATTRIBUTES)
   }
 }

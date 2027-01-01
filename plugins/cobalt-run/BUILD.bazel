@@ -35,6 +35,7 @@ jvm_library(
         "//platform/lang-api:lang",
         "//platform/lang-impl",
         "//platform/projectModel-api:projectModel",
+        "//platform/terminal",
         "//platform/util",
         "//platform/util:util-ui",
     ],
