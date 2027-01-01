@@ -51,6 +51,7 @@
     <runConfigurationProducer implementation="dev.cobalt.run.DuneConfigurationProducer"/>
     <runConfigurationProducer implementation="dev.cobalt.run.NodeConfigurationProducer"/>
     <runConfigurationProducer implementation="dev.cobalt.run.NpmConfigurationProducer"/>
+    <stepsBeforeRunProvider implementation="dev.cobalt.run.launch.LaunchStepsProvider"/>
     <postStartupActivity implementation="dev.cobalt.run.CobaltRunStartupActivity"/>
     <runLineMarkerContributor language="Go" implementationClass="dev.cobalt.run.CobaltRunLineMarkerContributor"/>
     <runLineMarkerContributor language="Rust" implementationClass="dev.cobalt.run.CobaltRunLineMarkerContributor"/>

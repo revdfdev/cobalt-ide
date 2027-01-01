@@ -10,8 +10,6 @@ import com.intellij.execution.executors.DefaultRunExecutor
 import com.intellij.execution.runners.ExecutionEnvironmentBuilder
 import com.intellij.execution.runners.ExecutionUtil
 import com.intellij.openapi.fileEditor.FileEditorManager
-import com.intellij.openapi.progress.ProgressIndicator
-import com.intellij.openapi.progress.Task
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
 import com.intellij.util.concurrency.annotations.RequiresEdt
@@ -30,82 +28,47 @@ internal class LaunchException(message: String) : Exception(message)
 /** An internal property of a configuration that the Run and Debug button makes. It never goes into `launch.json`. */
 internal const val COMPILE_KEY = "cobalt.compile"
 
+/** The task keys of VS Code. Their values are task labels, so the variables stay as they are, such as `${defaultBuildTask}`. */
+private val TASK_KEYS = setOf("preLaunchTask", "postDebugTask")
+
 /**
  * Starts a `launch.json` configuration with the Cobalt debug adapters, in the Debug tool window of IntelliJ.
  * "Run Without Debugging" starts the same program with no debugger, in the Run tool window.
+ * The `preLaunchTask` and the build of the program run as a before-run task, so Rerun runs them again.
  */
 internal object LaunchStarter {
   @RequiresEdt
   fun start(project: Project, launch: LaunchConfiguration, debug: Boolean) {
+    val currentFile = FileEditorManager.getInstance(project).selectedFiles.firstOrNull()?.takeIf { it.isInLocalFileSystem }?.path
+    val context = VariableContext(launch.folder, currentFile)
     val resolved = try {
-      val currentFile = FileEditorManager.getInstance(project).selectedFiles.firstOrNull()?.takeIf { it.isInLocalFileSystem }?.path
-      val context = VariableContext(launch.folder, currentFile)
       @Suppress("UNCHECKED_CAST")
-      launch.copy(attributes = LaunchVariables.resolve(launch.attributes, context) as Map<String, Any?>)
+      val attributes = LaunchVariables.resolve(launch.attributes - TASK_KEYS, context) as Map<String, Any?>
+      launch.copy(attributes = attributes + launch.attributes.filterKeys { it in TASK_KEYS })
     }
     catch (e: UnknownVariableException) {
       showError(project, launch, e.message.orEmpty())
       return
     }
-    val build = buildStep(resolved)
-    if (build == null) {
-      startResolved(project, resolved, debug)
-      return
-    }
-    object : Task.Backgroundable(project, CobaltRunBundle.message("launch.build.title", launch.name), true) {
-      private var program: String? = null
-
-      override fun run(indicator: ProgressIndicator) {
-        program = build(indicator)
-      }
-
-      override fun onSuccess() {
-        val built = program ?: return
-        startResolved(project, resolved.copy(attributes = resolved.attributes + ("program" to built)), debug)
-      }
-
-      override fun onThrowable(error: Throwable) {
-        if (error is LaunchException) showError(project, launch, error.message.orEmpty()) else super.onThrowable(error)
-      }
-    }.queue()
-  }
-
-  /**
-   * The build before the session, or `null` when the configuration needs none. The build returns the path of the program.
-   * The `cargo` property is the one of CodeLLDB: `"cargo": {"args": ["build", "--bin=name"]}`.
-   * [COMPILE_KEY] holds a C or C++ build that the Run and Debug button adds for one file.
-   */
-  private fun buildStep(launch: LaunchConfiguration): ((ProgressIndicator) -> String)? {
-    val directory = launch.string("cwd") ?: launch.folder
-    (launch.attributes["cargo"] as? Map<*, *>)?.let { cargo ->
-      val args = (cargo["args"] as? List<*>).orEmpty().map { it.toString() }
-      if (args.isEmpty()) return { throw LaunchException(CobaltRunBundle.message("launch.error.cargo.args")) }
-      return { indicator -> LaunchBuild.cargoExecutable(args, directory, indicator) }
-    }
-    (launch.attributes[COMPILE_KEY] as? Map<*, *>)?.let { compile ->
-      val compiler = compile["compiler"] as? String ?: return null
-      val file = compile["file"] as? String ?: return null
-      val output = compile["output"] as? String ?: return null
-      return { indicator ->
-        LaunchBuild.compileFile(compiler, file, output, directory, indicator)
-        output
-      }
-    }
-    return null
-  }
-
-  @RequiresEdt
-  private fun startResolved(project: Project, launch: LaunchConfiguration, debug: Boolean) {
-    val configuration = try {
-      createConfiguration(project, launch)
+    val steps = try {
+      listOfNotNull(
+        resolved.string("preLaunchTask")?.let { PreLaunchTaskStep(launch.folder, it, context) },
+        buildStep(resolved),
+      )
     }
     catch (e: LaunchException) {
       showError(project, launch, e.message.orEmpty())
       return
     }
-    if (launch.string("preLaunchTask") != null) {
-      Messages.showWarningDialog(project, CobaltRunBundle.message("launch.warning.pre.launch.task", launch.string("preLaunchTask").orEmpty()),
-                                 CobaltRunBundle.message("run.debug.title"))
+    val configuration = try {
+      createConfiguration(project, resolved, checkProgram = steps.none { it !is PreLaunchTaskStep })
+    }
+    catch (e: LaunchException) {
+      showError(project, launch, e.message.orEmpty())
+      return
+    }
+    if (steps.isNotEmpty()) {
+      configuration.beforeRunTasks = listOf(LaunchStepsTask(launch.name, steps))
     }
     val executor = if (debug) DefaultDebugExecutor.getDebugExecutorInstance() else DefaultRunExecutor.getRunExecutorInstance()
     try {
@@ -116,13 +79,41 @@ internal object LaunchStarter {
     }
   }
 
-  /** A Cobalt Debug configuration in memory. It is not in the run configuration list of the toolbar. */
-  private fun createConfiguration(project: Project, launch: LaunchConfiguration): CobaltDebugConfiguration {
+  /**
+   * The build before the session, or `null` when the configuration needs none. The build returns the path of the program.
+   * The `cargo` property is the one of CodeLLDB: `"cargo": {"args": ["build", "--bin=name"]}`.
+   * [COMPILE_KEY] holds a C or C++ build that the Run and Debug button adds for one file.
+   */
+  private fun buildStep(launch: LaunchConfiguration): LaunchStep? {
+    val directory = launch.string("cwd") ?: launch.folder
+    (launch.attributes["cargo"] as? Map<*, *>)?.let { cargo ->
+      val args = (cargo["args"] as? List<*>).orEmpty().map { it.toString() }
+      if (args.isEmpty()) throw LaunchException(CobaltRunBundle.message("launch.error.cargo.args"))
+      return LaunchStep { indicator -> LaunchBuild.cargoExecutable(args, directory, indicator) }
+    }
+    (launch.attributes[COMPILE_KEY] as? Map<*, *>)?.let { compile ->
+      val compiler = compile["compiler"] as? String ?: return null
+      val file = compile["file"] as? String ?: return null
+      val output = compile["output"] as? String ?: return null
+      return LaunchStep { indicator ->
+        LaunchBuild.compileFile(compiler, file, output, directory, indicator)
+        output
+      }
+    }
+    return null
+  }
+
+  /**
+   * A Cobalt Debug configuration in memory. It is not in the run configuration list of the toolbar.
+   * With a build step, the program comes from the build, so [checkProgram] is false and the check waits for the build.
+   */
+  private fun createConfiguration(project: Project, launch: LaunchConfiguration, checkProgram: Boolean): CobaltDebugConfiguration {
     val adapter = adapterOf(launch)
     val type = ConfigurationTypeUtil.findConfigurationType(CobaltDebugConfigurationType::class.java)
     val factory = type.configurationFactories.first { it.id == adapter.factoryId }
     val configuration = RunManager.getInstance(project).createConfiguration(launch.name, factory).configuration as CobaltDebugConfiguration
     fill(configuration.getOptions(), adapter, launch)
+    if (!checkProgram) return configuration
     try {
       configuration.checkConfiguration()
     }

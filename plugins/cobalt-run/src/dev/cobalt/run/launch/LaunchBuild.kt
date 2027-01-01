@@ -11,7 +11,10 @@ import java.nio.charset.StandardCharsets
 
 private const val MAX_ERROR_LINES = 30
 
-/** The builds that run before a debug session: Cargo for Rust, as CodeLLDB does, and the C or C++ compiler for one file. */
+/**
+ * The steps that run before a debug session: Cargo for Rust, as CodeLLDB does, the C or C++ compiler for one file,
+ * and the commands of a `preLaunchTask`.
+ */
 internal object LaunchBuild {
   /**
    * Runs `cargo` with [args] and `--message-format=json`, and returns the path of the executable that it built.
@@ -35,7 +38,13 @@ internal object LaunchBuild {
     run(listOf(compiler, "-g", "-O0", file, "-o", outputPath), directory, indicator)
   }
 
-  private fun run(command: List<String>, directory: String, indicator: ProgressIndicator): String {
+  /** Runs one command of a `tasks.json` task. A task fails when its exit code is not 0. */
+  @RequiresBackgroundThread
+  fun runTask(task: TaskCommand, indicator: ProgressIndicator) {
+    run(task.command, task.directory, indicator, task.environment)
+  }
+
+  private fun run(command: List<String>, directory: String, indicator: ProgressIndicator, environment: Map<String, String> = emptyMap()): String {
     val binary = command.first()
     val binaryPath = CobaltProcesses.resolveBinary(binary)
                      ?: throw LaunchException(CobaltRunBundle.message("config.warning.tool.missing", binary))
@@ -45,6 +54,7 @@ internal object LaunchBuild {
       .withWorkingDirectory(java.nio.file.Path.of(directory))
       .withCharset(StandardCharsets.UTF_8)
       .withParentEnvironmentType(GeneralCommandLine.ParentEnvironmentType.CONSOLE)
+      .withEnvironment(environment)
     val result = try {
       CapturingProcessHandler(commandLine).runProcessWithProgressIndicator(indicator)
     }
@@ -53,9 +63,12 @@ internal object LaunchBuild {
     }
     if (result.isCancelled) throw LaunchException(CobaltRunBundle.message("launch.build.cancelled"))
     if (result.exitCode != 0) {
-      val errors = result.stderr.lines().filter(String::isNotBlank).takeLast(MAX_ERROR_LINES).joinToString("\n")
+      val errors = lastLines(result.stderr).ifEmpty { lastLines(result.stdout) }
       throw LaunchException(CobaltRunBundle.message("launch.build.failed", command.joinToString(" "), result.exitCode, errors))
     }
     return result.stdout
   }
+
+  /** Many tools, such as make and go, write their errors to the standard output. So an empty standard error shows that output. */
+  private fun lastLines(text: String): String = text.lines().filter(String::isNotBlank).takeLast(MAX_ERROR_LINES).joinToString("\n")
 }
