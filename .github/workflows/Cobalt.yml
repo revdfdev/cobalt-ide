@@ -20,16 +20,67 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    uses: ./.github/workflows/ide_build_and_upload.yml
-    with:
-      artifacts_dir: out/cobalt/artifacts
-      product: cobalt
-      system_properties: ${{ inputs.system_properties }}
-      android_ref: ${{ inputs.android_ref || '83c9f01c7a01d6d78da135bd5f76db43db83d75a' }}
+  distributions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: ./.github/actions/build_ide
+        with:
+          product: cobalt
+          system_properties: ${{ inputs.system_properties }}
+          android_ref: ${{ inputs.android_ref || '83c9f01c7a01d6d78da135bd5f76db43db83d75a' }}
+      - name: upload-linux-x64
+        uses: ./.github/actions/upload_ide
+        with:
+          os: linux
+          suffix: .tar.gz
+          artifacts_dir: out/cobalt/artifacts
+      - name: upload-windows-x64
+        uses: ./.github/actions/upload_ide
+        with:
+          os: windows
+          suffix: .exe
+          artifacts_dir: out/cobalt/artifacts
+      - name: upload-mac-aarch64
+        uses: ./.github/actions/upload_ide
+        with:
+          os: mac
+          suffix: -aarch64.sit
+          artifacts_dir: out/cobalt/artifacts
+      - name: Upload .dmg build scripts
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: dmg-build-scripts
+          if-no-files-found: 'error'
+          retention-days: 1
+          path: out/cobalt/artifacts/macos-dmg-build/
+
+  dmg:
+    runs-on: macos-latest
+    needs: distributions
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Download .dmg build scripts
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: dmg-build-scripts
+      - name: Download aarch64.sit
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: mac-aarch64.sit-unsigned
+      - name: Build aarch64.dmg
+        shell: bash
+        # language=bash
+        run: /bin/bash ./build.sh
+      - name: Upload .dmg
+        uses: ./.github/actions/upload_ide
+        with:
+          os: mac
+          suffix: -aarch64.dmg
+          artifacts_dir: .
 
   release:
-    needs: build
+    needs: [distributions, dmg]
     # The .dmg job fails when GitHub has no free macOS runner. The release then holds the .sit file.
     if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/cobalt/v') }}
     runs-on: ubuntu-latest
