@@ -36,7 +36,7 @@ permissions:
   contents: read
 
 # Each system has its own job. The jobs run in parallel, and each job packages only its own system and architecture.
-# A tag push builds Linux and Windows. macOS builds only when a manual run selects it.
+# A tag push builds all three systems. A manual run builds the systems that it selects.
 jobs:
   linux:
     if: ${{ github.event_name == 'push' || inputs.linux }}
@@ -75,7 +75,7 @@ jobs:
           artifacts_dir: out/cobalt/artifacts
 
   macos:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.macos }}
+    if: ${{ github.event_name == 'push' || inputs.macos }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -125,7 +125,8 @@ jobs:
 
   release:
     needs: [linux, windows, macos, dmg]
-    # A tag push skips the macOS jobs. The release needs only the Linux and Windows files.
+    # The release needs the Linux and Windows files. The .dmg job fails when GitHub has no free macOS runner,
+    # so the release then holds the .sit file, or no macOS file when the macOS build fails.
     if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/cobalt/v') && needs.linux.result == 'success' && needs.windows.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
