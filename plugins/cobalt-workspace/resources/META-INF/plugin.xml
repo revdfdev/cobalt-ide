@@ -31,6 +31,15 @@
     <notificationGroup id="Cobalt Workspace" displayType="BALLOON"/>
     <welcomeFrameProvider implementation="dev.cobalt.workspace.CobaltWelcomeFrameProvider" order="first"/>
     <welcomeScreen implementation="dev.cobalt.workspace.CobaltWelcomeScreenProvider"/>
+
+    <!-- The open dialog asks "This Window / New Window / Add to Workspace", as in GoLand. -->
+    <projectAttachProcessor implementation="com.intellij.platform.WorkspaceModelCacheAttachProcessor" order="first" id="WorkspaceModelCacheAttachProcessor"/>
+    <projectAttachProcessor implementation="com.intellij.platform.ModuleAttachProcessor" order="after WorkspaceModelCacheAttachProcessor"/>
+    <projectAttachProcessor implementation="dev.cobalt.workspace.CobaltFolderAttachProcessor" order="last"/>
+
+    <projectViewPane implementation="dev.cobalt.workspace.CobaltExplorerPane"/>
+    <applicationConfigurable groupId="appearance" id="cobalt.layout" instance="dev.cobalt.workspace.CobaltLayoutConfigurable"
+                             bundle="messages.CobaltWorkspaceBundle" key="layout.settings.title"/>
   </extensions>
 
   <applicationListeners>

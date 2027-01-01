@@ -14,6 +14,7 @@ import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory
 import com.intellij.openapi.fileChooser.FileChooserFactory
 import com.intellij.openapi.fileChooser.FileSaverDescriptor
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.project.guessProjectDir
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.platform.ide.CoreUiCoroutineScopeHolder
 import kotlinx.coroutines.Dispatchers
@@ -36,8 +37,7 @@ class AddFolderToWorkspaceAction : AnAction() {
       title = CobaltWorkspaceBundle.message("workspace.chooser.add.title")
     }
     val chosen = FileChooser.chooseFile(descriptor, project, CobaltWorkspaceManager.lastDir()) ?: return
-    val added = CobaltWorkspaceManager.addFolder(project, chosen)
-    if (added) {
+    if (CobaltWorkspaceManager.addFolder(project, chosen) != null) {
       CobaltWorkspaceManager.notify(project, CobaltWorkspaceBundle.message("workspace.added", chosen.name))
     } else {
       CobaltWorkspaceManager.notify(
@@ -55,7 +55,19 @@ class RemoveFolderFromWorkspaceAction : AnAction() {
   override fun update(e: AnActionEvent) {
     val project = e.project
     val file = e.getData(CommonDataKeys.VIRTUAL_FILE)
-    e.presentation.isEnabledAndVisible = project != null && file != null && CobaltWorkspaceManager.isAddedFolder(project, file)
+    val presentation = e.presentation
+    presentation.text = templatePresentation.text
+    when {
+      project == null || file == null -> presentation.isEnabledAndVisible = false
+      CobaltWorkspaceManager.isAddedFolder(project, file) -> presentation.isEnabledAndVisible = true
+      // The main folder holds the .idea folder of the project, so it stays in the workspace.
+      file == project.guessProjectDir() -> {
+        presentation.isVisible = true
+        presentation.isEnabled = false
+        presentation.text = CobaltWorkspaceBundle.message("workspace.remove.main.folder")
+      }
+      else -> presentation.isEnabledAndVisible = false
+    }
   }
 
   override fun actionPerformed(e: AnActionEvent) {
@@ -157,7 +169,7 @@ class OpenWorkspaceAction : AnAction() {
     for (folder in folders) {
       val vf = fs.refreshAndFindFileByNioFile(Path.of(folder.path))
       if (vf != null && vf.isDirectory) {
-        if (CobaltWorkspaceManager.addFolder(project, vf)) attached++
+        if (CobaltWorkspaceManager.addFolder(project, vf) != null) attached++
       } else {
         missing++
       }

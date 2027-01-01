@@ -13,6 +13,7 @@ import com.intellij.openapi.roots.ModuleRootManager
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.util.concurrency.annotations.RequiresEdt
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -56,19 +57,23 @@ object CobaltWorkspaceManager {
     }
   }
 
-  fun addFolder(project: Project, dir: VirtualFile): Boolean {
-    if (!dir.isDirectory) return false
+  /** Attaches [dir] as a new module. Returns `null` when [dir] is not a directory or is already a folder of the project. */
+  @RequiresEdt
+  fun addFolder(project: Project, dir: VirtualFile): Module? {
+    if (!dir.isDirectory) return null
     val target = normalizePath(dir.path)
     val alreadyAttached = ModuleManager.getInstance(project).modules.any { module ->
       ModuleRootManager.getInstance(module).contentRoots.any { normalizePath(it.path) == target }
     }
-    if (alreadyAttached) return false
+    if (alreadyAttached) return null
 
     val moduleName = uniqueModuleName(project, dir.name)
     val moduleFilePath = workspaceDir(project).resolve("$moduleName.iml")
     Files.createDirectories(moduleFilePath.parent)
+    // No loaded module has this name, so a file with this name is left from a folder that the platform removed.
+    Files.deleteIfExists(moduleFilePath)
 
-    WriteAction.run<RuntimeException> {
+    val module = WriteAction.compute<Module, RuntimeException> {
       val moduleModel = ModuleManager.getInstance(project).getModifiableModel()
       val module = moduleModel.newModule(moduleFilePath.toString(), EmptyModuleType.EMPTY_MODULE)
       moduleModel.commit()
@@ -77,9 +82,10 @@ object CobaltWorkspaceManager {
       val url = VfsUtilCore.pathToUrl(dir.path)
       rootModel.addContentEntry(url)
       rootModel.commit()
+      module
     }
     rememberDir(dir.parent ?: dir)
-    return true
+    return module
   }
 
   fun removeFolder(project: Project, dir: VirtualFile): Boolean {
@@ -96,6 +102,7 @@ object CobaltWorkspaceManager {
     }
     if (matches.isEmpty()) return false
 
+    val moduleFiles = mutableListOf<Path>()
     WriteAction.run<RuntimeException> {
       val modulesToDispose = mutableListOf<Module>()
       for ((module, url) in matches) {
@@ -114,10 +121,15 @@ object CobaltWorkspaceManager {
       if (modulesToDispose.isNotEmpty()) {
         val moduleModel = ModuleManager.getInstance(project).getModifiableModel()
         for (module in modulesToDispose) {
+          moduleFiles.add(Path.of(module.moduleFilePath))
           moduleModel.disposeModule(module)
         }
         moduleModel.commit()
       }
+    }
+    // A module file that stays behind would come back as the module of the next folder with the same name.
+    for (moduleFile in moduleFiles) {
+      Files.deleteIfExists(moduleFile)
     }
     return true
   }
