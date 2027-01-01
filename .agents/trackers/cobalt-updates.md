@@ -1,5 +1,5 @@
 # Cobalt IDE — Updates From GitHub
-Progress: tests 0/9 · review 0/9 · e2e 0/9 · staging 0/9        Active slice: 1
+Progress: tests 0/9 · review 0/9 · e2e 0/9 · staging 0/9        Active slice: 4
 
 ## Goal
 "This is too much friction for me and the user per build." Users get new Cobalt builds without a full manual download. The updates come from GitHub only: "without our servers and JetBrains". The mechanism is the update system of the platform: `updates.xml` and patches, hosted on GitHub Releases. First priority after the one-week pause that ends on 2027-01-06. "Keep building for all three, but we send updates through this way, and also deb and AppImage and dmg."
@@ -32,11 +32,17 @@ Stays the same: the update code of `platform/`, the code of `updater/`, the rule
 6. Make the AppImage with zsync data, and prove AppImageUpdate → R9
 
 ## Next step
-Build slice 1: stamp a growing build number on tag builds. The user approved the Boundary and slices 1 to 6 on 2027-01-02, during the pause.
+Slices 1 to 3 are built (`8208ba213419`, `562dcfa23b69`, `d1bace8c034a`). No tag build has run them yet, so no stage cell is proven.
+Blocker for slice 4: two `cobalt/v*` tags publish two releases. This needs the approval of the user.
+The unit test of slice 2 is not written. CI runs no tests, and no local build is allowed, so no runner can run it.
 
 ## Decisions
 - Host `updates.xml` and the patches on a fixed GitHub release named `updates`. Why: no own server, no JetBrains host, and releases allow 2 GB files. Rejected: GitHub Pages, because it allows at most 100 MB per file.
 - Do not call `UpdateRequestParametersContributor.passUpdateParameters` for the Cobalt URL. Why: it adds machine data to the request. Rejected: the JetBrains `BaseJetBrainsExternalProductResourceUrls`.
+
+- Make the Windows patch from the `.exe` unpacked with `7z`, without the NSIS folders that start with `$`. Why: the `.win.zip` stays out of the build. Rejected: turning the `.zip` back on, because each later patch also needs the `.zip` of the last release.
+- `updates.xml` keeps every build, and each build records its release tag in a `tag` attribute. Why: the next tag build downloads the old files from that release, and an IDE can update through a chain of patches. Rejected: a file with only the newest build.
+- A macOS IDE gets no patch (`exclusions="mac"`) and downloads the full build. Why: the macOS app is not signed, and a patch would not change that.
 
 ## Risks
 - The Windows patch needs the unpacked installation of both builds. The `.win.zip` step is skipped since `bdce50166aa3`. Slice 3 either unpacks the `.exe` with `7z` or turns the `.zip` back on as a CI artifact only.
