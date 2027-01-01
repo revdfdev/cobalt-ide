@@ -53,6 +53,7 @@ Blocker: the user's test of R1 to R8 in the IDE of build 53173420254 (commit `08
 ## Risks
 
 ## Defects
+- D2, P1, fixed in `796d61b00e1f`, not verified (2027-01-02): every Cobalt Debug session fails, because `DapConsole` is not a `ConsoleView` and `XDebugSessionImpl.kt:461` casts to it. See RD-1 in `.agents/audits/2027-01-02-run-and-debug-review.md`.
 - D1, P1, fixed in `080f641760e7` (2027-01-01): build 53172167927 failed, because `BreakpointRenderer.customizeRenderer` declared `value: Any?` and the supertype has `Any`. Build 53173420254 passed.
 
 ## Proposed scope
