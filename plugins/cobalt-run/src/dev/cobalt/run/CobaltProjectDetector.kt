@@ -123,6 +123,9 @@ object CobaltProjectDetector {
       listOf("main.js", "index.js").firstOrNull { it in files }?.let { file ->
         actions += DetectedRunAction(file, "Node: Run $file", "node", listOf(file), CobaltRunBundle.message("hint.node", "node"))
       }
+      listOf("main.ts", "index.ts").firstOrNull { it in files }?.let { file ->
+        actions += typeScriptAction(file)
+      }
     }
 
     if ("dune-project" in files) {
@@ -159,6 +162,15 @@ object CobaltProjectDetector {
     }
 
     return actions
+  }
+
+  /**
+   * Node.js 23.6 and later run a TypeScript file, and an older Node.js gives an error.
+   * So the action uses tsx or Bun when it is on `PATH`, and else Node.js. The user can change the runner in the configuration.
+   */
+  private fun typeScriptAction(file: String): DetectedRunAction {
+    val runner = listOf("tsx", "bun").firstOrNull { findBinary(it) != null } ?: "node"
+    return DetectedRunAction(file, "TypeScript: Run $file", runner, listOf(file), CobaltRunBundle.message("hint.typescript", runner))
   }
 
   fun findBinary(name: String): String? = PathEnvironmentVariableUtil.findFirst(name)?.toString()

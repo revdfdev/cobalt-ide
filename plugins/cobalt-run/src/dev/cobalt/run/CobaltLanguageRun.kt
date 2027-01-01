@@ -34,6 +34,13 @@ import javax.swing.JComponent
 
 private val PACKAGE_MANAGERS = listOf("npm", "pnpm", "yarn", "bun")
 
+/** The programs that run a JavaScript or TypeScript file. Node.js 23.6 and later run a TypeScript file without a flag. */
+internal val SCRIPT_EXTENSIONS = listOf(".js", ".mjs", ".cjs", ".ts", ".mts", ".cts")
+
+internal val SCRIPT_RUNNERS = listOf("node", "tsx", "ts-node", "bun", "deno")
+
+private fun isScriptFile(name: String): Boolean = SCRIPT_EXTENSIONS.any(name::endsWith)
+
 /**
  * A language tool that has a run configuration type of its own, as in GoLand or RustRover.
  * [commands] are the suggestions of the command field. A `null` [targetKey] means that the tool has no target field.
@@ -77,6 +84,7 @@ internal enum class LanguageKind(
 
   fun binaryOf(options: LanguageRunOptions): String = when (this) {
     NPM -> options.packageManager?.takeIf(String::isNotBlank) ?: "npm"
+    NODE -> options.packageManager?.takeIf { it in SCRIPT_RUNNERS } ?: "node"
     EXECUTABLE -> options.target.orEmpty()
     else -> binary
   }
@@ -90,7 +98,8 @@ internal enum class LanguageKind(
     val command = options.command.orEmpty().trim()
     when (this) {
       NPM -> if (binary == "yarn") parts += command else parts += listOf("run", command)
-      NODE, EXECUTABLE -> Unit
+      NODE -> if (binary == "deno") parts += "run"
+      EXECUTABLE -> Unit
       else -> parts += ParametersListUtil.parse(command)
     }
     parts += ParametersListUtil.parse(options.toolArguments.orEmpty())
@@ -110,8 +119,10 @@ internal enum class LanguageKind(
     val args = action.args
     when (this) {
       NODE -> {
-        options.target = args.firstOrNull()
-        options.programArguments = ParametersListUtil.join(args.drop(1))
+        options.packageManager = action.binary
+        val fileArgs = if (action.binary == "deno") args.drop(1) else args
+        options.target = fileArgs.firstOrNull()
+        options.programArguments = ParametersListUtil.join(fileArgs.drop(1))
       }
       NPM -> {
         options.packageManager = action.binary
@@ -135,8 +146,10 @@ internal enum class LanguageKind(
       "make" -> MAKE
       "rebar3" -> REBAR3
       "dune" -> DUNE
-      "node" -> NODE
-      "npm", "pnpm", "bun" -> NPM.takeIf { action.args.firstOrNull() == "run" && action.args.size == 2 }
+      "node", "tsx", "ts-node" -> NODE
+      "deno" -> NODE.takeIf { action.args.firstOrNull() == "run" && action.args.size >= 2 }
+      "bun" -> if (action.args.firstOrNull() == "run" && action.args.size == 2) NPM else NODE.takeIf { action.args.size == 1 && isScriptFile(action.args.first()) }
+      "npm", "pnpm" -> NPM.takeIf { action.args.firstOrNull() == "run" && action.args.size == 2 }
       "yarn" -> NPM.takeIf { action.args.size == 1 && action.args.first() != "install" }
       else -> null
     }
@@ -219,7 +232,8 @@ internal class LanguageRunConfiguration(project: Project, factory: Configuration
 
 private class LanguageSettingsEditor(project: Project, private val kind: LanguageKind) : SettingsEditor<LanguageRunConfiguration>() {
   private val commandField = ComboBox(kind.commands.toTypedArray()).apply { isEditable = true }
-  private val packageManagerField = ComboBox(PACKAGE_MANAGERS.toTypedArray())
+  private val choices = if (kind == LanguageKind.NODE) SCRIPT_RUNNERS else PACKAGE_MANAGERS
+  private val packageManagerField = ComboBox(choices.toTypedArray())
   private val targetField = TextFieldWithBrowseButton().apply {
     if (kind.targetIsFile) addBrowseFolderListener(project, FileChooserDescriptorFactory.createSingleFileDescriptor())
   }
@@ -233,6 +247,9 @@ private class LanguageSettingsEditor(project: Project, private val kind: Languag
   override fun createEditor(): JComponent = panel {
     if (kind == LanguageKind.NPM) {
       row(CobaltRunBundle.message("config.package.manager")) { cell(packageManagerField) }
+    }
+    if (kind == LanguageKind.NODE) {
+      row(CobaltRunBundle.message("config.script.runner")) { cell(packageManagerField) }.rowComment(CobaltRunBundle.message("config.script.runner.comment"))
     }
     if (kind.hasCommand) {
       row(CobaltRunBundle.message(if (kind == LanguageKind.NPM) "config.script" else "config.tool.command")) {
@@ -253,7 +270,7 @@ private class LanguageSettingsEditor(project: Project, private val kind: Languag
   override fun resetEditorFrom(configuration: LanguageRunConfiguration) {
     val options = configuration.getOptions()
     commandField.selectedItem = options.command.orEmpty()
-    packageManagerField.selectedItem = options.packageManager?.takeIf { it in PACKAGE_MANAGERS } ?: "npm"
+    packageManagerField.selectedItem = options.packageManager?.takeIf { it in choices } ?: choices.first()
     targetField.text = options.target.orEmpty()
     toolArgumentsField.text = options.toolArguments.orEmpty()
     programArgumentsField.text = options.programArguments.orEmpty()
