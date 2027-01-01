@@ -167,17 +167,32 @@ class OpenWorkspaceAction : AnAction() {
     }
   }
 
+  /** Adds each folder. A folder that fails does not stop the others, and one notification names the failed folders. */
+  @RequiresEdt
   private fun attachFolders(project: Project, folders: List<WorkspaceFolder>, workspaceName: String) {
     var attached = 0
     var missing = 0
+    val failed = mutableListOf<String>()
     val fs = LocalFileSystem.getInstance()
     for (folder in folders) {
       val vf = fs.refreshAndFindFileByNioFile(Path.of(folder.path))
-      if (vf != null && vf.isDirectory) {
-        if (CobaltWorkspaceManager.addFolder(project, vf) != null) attached++
-      } else {
+      if (vf == null || !vf.isDirectory) {
         missing++
+        continue
       }
+      try {
+        if (CobaltWorkspaceManager.addFolder(project, vf) != null) attached++
+      }
+      catch (e: IOException) {
+        failed += CobaltWorkspaceBundle.message("workspace.open.failed.folder", folder.name, e.message ?: e.javaClass.simpleName)
+      }
+    }
+    if (failed.isNotEmpty()) {
+      CobaltWorkspaceManager.notify(
+        project,
+        CobaltWorkspaceBundle.message("workspace.open.failed.folders", workspaceName, failed.joinToString("\n")),
+        NotificationType.ERROR,
+      )
     }
     CobaltWorkspaceManager.notify(project, CobaltWorkspaceBundle.message("workspace.open.summary", attached, workspaceName))
     if (missing > 0) {

@@ -15,10 +15,25 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.util.concurrency.annotations.RequiresEdt
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.nio.file.Files
 import java.nio.file.Path
 
 private const val LAST_DIR_KEY = "cobalt.workspace.lastDir"
+
+private val WORKSPACE_JSON = Json { prettyPrint = true }
+
+/** A `.cobalt-workspace` file that Cobalt cannot read, with the reason for the user. */
+class WorkspaceFileException(message: String) : Exception(message)
 
 data class WorkspaceFolder(val name: String, val path: String)
 
@@ -142,36 +157,43 @@ object CobaltWorkspaceManager {
     return true
   }
 
-  fun serializeWorkspace(folders: List<WorkspaceFolder>): String = buildString {
-    append("{\n  \"folders\": [\n")
-    folders.forEachIndexed { idx, folder ->
-      append("    { \"name\": \"")
-      append(escapeJson(folder.name))
-      append("\", \"path\": \"")
-      append(escapeJson(folder.path))
-      append("\" }")
-      if (idx < folders.lastIndex) append(",")
-      append("\n")
+  /** Writes the `.cobalt-workspace` file: a JSON object with a `folders` list of `name` and `path`. */
+  fun serializeWorkspace(folders: List<WorkspaceFolder>): String {
+    val root = buildJsonObject {
+      put("folders", buildJsonArray {
+        for (folder in folders) {
+          add(buildJsonObject {
+            put("name", folder.name)
+            put("path", folder.path)
+          })
+        }
+      })
     }
-    append("  ]\n}\n")
+    return WORKSPACE_JSON.encodeToString(JsonElement.serializer(), root) + "\n"
   }
 
+  /**
+   * Reads the `.cobalt-workspace` file. A folder entry with no `path` is an error, so no folder is dropped with no message.
+   * A missing `name` is the last part of the path.
+   */
+  @Throws(WorkspaceFileException::class)
   fun parseWorkspace(content: String): List<WorkspaceFolder> {
-    val pathRegex = Regex(""""path"\s*:\s*"((?:\\.|[^"\\])*)"""")
-    val nameRegex = Regex(""""name"\s*:\s*"((?:\\.|[^"\\])*)"""")
-    val objectRegex = Regex("""\{[^{}]*}""")
-    val folders = mutableListOf<WorkspaceFolder>()
-    for (obj in objectRegex.findAll(content)) {
-      val text = obj.value
-      val rawPath = pathRegex.find(text)?.groupValues?.get(1) ?: continue
-      val path = unescapeJson(rawPath)
-      val rawName = nameRegex.find(text)?.groupValues?.get(1)
-      val name = rawName?.let(::unescapeJson) ?: Path.of(path).fileName?.toString().orEmpty()
-      if (path.isNotBlank()) {
-        folders.add(WorkspaceFolder(name, path))
-      }
+    val root = try {
+      Json.parseToJsonElement(content)
     }
-    return folders
+    catch (e: SerializationException) {
+      throw WorkspaceFileException(CobaltWorkspaceBundle.message("workspace.file.syntax", e.message.orEmpty()))
+    }
+    val entries = ((root as? JsonObject)?.get("folders") as? JsonArray)
+                  ?: throw WorkspaceFileException(CobaltWorkspaceBundle.message("workspace.file.no.folders"))
+    return entries.mapIndexed { index, entry ->
+      val folder = entry as? JsonObject ?: throw WorkspaceFileException(CobaltWorkspaceBundle.message("workspace.file.bad.folder", index + 1))
+      val path = (folder["path"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+                 ?: throw WorkspaceFileException(CobaltWorkspaceBundle.message("workspace.file.bad.folder", index + 1))
+      val name = (folder["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                 ?: runCatching { Path.of(path).fileName?.toString() }.getOrNull().orEmpty()
+      WorkspaceFolder(name, path)
+    }
   }
 
   fun notify(project: Project?, message: String, type: NotificationType = NotificationType.INFORMATION) {
@@ -209,38 +231,4 @@ object CobaltWorkspaceManager {
 
   private fun normalizePath(path: String): String =
     runCatching { Path.of(path).toAbsolutePath().normalize().toString() }.getOrDefault(path)
-
-  private fun escapeJson(value: String): String = buildString(value.length) {
-    for (ch in value) {
-      when (ch) {
-        '\\' -> append("\\\\")
-        '"' -> append("\\\"")
-        '\n' -> append("\\n")
-        '\r' -> append("\\r")
-        '\t' -> append("\\t")
-        else -> append(ch)
-      }
-    }
-  }
-
-  private fun unescapeJson(value: String): String = buildString(value.length) {
-    var i = 0
-    while (i < value.length) {
-      val ch = value[i]
-      if (ch == '\\' && i + 1 < value.length) {
-        when (value[i + 1]) {
-          '\\' -> append('\\')
-          '"' -> append('"')
-          'n' -> append('\n')
-          'r' -> append('\r')
-          't' -> append('\t')
-          else -> append(value[i + 1])
-        }
-        i += 2
-      } else {
-        append(ch)
-        i++
-      }
-    }
-  }
 }

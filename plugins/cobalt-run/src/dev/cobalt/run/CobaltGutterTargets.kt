@@ -8,11 +8,14 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiWhiteSpace
+import dev.cobalt.run.launch.CargoCrate
+import java.nio.file.Path
 
 private val GO_FUNC = Regex("""^func\s+(main|Test\w*|Benchmark\w*|Example\w*)\s*\(""")
 private val GO_PACKAGE_MAIN = Regex("""^package\s+main\b""", RegexOption.MULTILINE)
 private val RUST_FN = Regex("""^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)\s*[(<]""")
 private val RUST_TEST_ATTRIBUTE = Regex("""^\s*#\[(?:\w+::)*test\b""")
+private val RUST_INLINE_MOD = Regex("""^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*\{""")
 private const val MAX_ATTRIBUTE_LINES = 5
 
 /** The `main` functions and the tests that a gutter icon runs, found from the text of one line of a Go or Rust file. */
@@ -54,7 +57,7 @@ internal object CobaltGutterTargets {
     val hint = CobaltRunBundle.message("hint.rust")
     val relative = file.path.removePrefix(crate.path).removePrefix("/")
     val action = when {
-      hasTestAttribute(document, line) -> DetectedRunAction(file.name, "Rust: Test $name", "cargo", listOf("test", name), hint)
+      hasTestAttribute(document, line) -> DetectedRunAction(file.name, "Rust: Test $name", "cargo", rustTestArgs(crate, relative, document, line, name), hint)
       name != "main" -> return null
       relative == "src/main.rs" -> DetectedRunAction(file.name, "Rust: Run ${crate.name}", "cargo", listOf("run"), hint)
       relative.startsWith("src/bin/") -> {
@@ -68,6 +71,69 @@ internal object CobaltGutterTargets {
       else -> return null
     }
     return RunTarget(crate.path, crate.name, action)
+  }
+
+  /**
+   * The arguments that run exactly the test [name]: the Cargo target of the file, the module path and `--exact`, as RustRover does.
+   * When the target of the file is not clear, the name alone is a filter, and tests whose names contain it run too.
+   */
+  private fun rustTestArgs(crate: VirtualFile, relative: String, document: Document, line: Int, name: String): List<String> {
+    val cargo = CargoCrate(Path.of(crate.path))
+    val (targetArgs, fileModules) = when {
+      relative.startsWith("tests/") -> {
+        val testName = relative.removePrefix("tests/").substringBefore('/').removeSuffix(".rs")
+        listOf("--test", testName) to modulesOfFile(relative.removePrefix("tests/$testName").removePrefix("/").removePrefix(".rs"))
+      }
+      relative.startsWith("src/bin/") -> {
+        val binary = relative.removePrefix("src/bin/").substringBefore('/').removeSuffix(".rs")
+        listOf("--bin", binary) to modulesOfFile(relative.removePrefix("src/bin/$binary").removePrefix("/").removePrefix(".rs"))
+      }
+      relative.startsWith("src/") -> {
+        val inMain = relative == "src/main.rs" || !cargo.hasLibrary
+        val binary = cargo.mainBinary()
+        val target = when {
+          !inMain -> listOf("--lib")
+          binary != null -> listOf("--bin", binary)
+          else -> return listOf("test", name)
+        }
+        target to modulesOfFile(relative.removePrefix("src/"))
+      }
+      else -> return listOf("test", name)
+    }
+    val path = (fileModules + inlineModules(document, line) + name).joinToString("::")
+    return listOf("test") + targetArgs + listOf(path, "--", "--exact")
+  }
+
+  /** The modules of a file below the root of its target: `a/b.rs` is `a::b`, `a/mod.rs` is `a`, and a root `lib.rs` or `main.rs` is the root. */
+  private fun modulesOfFile(path: String): List<String> {
+    val parts = path.removeSuffix(".rs").split('/').filter { it.isNotEmpty() }
+    return when {
+      parts.size == 1 && parts[0] in setOf("lib", "main") -> emptyList()
+      parts.lastOrNull() == "mod" -> parts.dropLast(1)
+      else -> parts
+    }
+  }
+
+  /** The `mod name {` blocks around [line], from the outside in. Braces in strings and comments can mislead it. */
+  private fun inlineModules(document: Document, line: Int): List<String> {
+    val open = ArrayDeque<Pair<String, Int>>()
+    var depth = 0
+    for (index in 0 until line) {
+      val text = lineText(document, index).substringBefore("//")
+      var pending = RUST_INLINE_MOD.find(text)?.groupValues?.get(1)
+      for (char in text) {
+        if (char == '{') {
+          pending?.let { open.addLast(it to depth) }
+          pending = null
+          depth++
+        }
+        else if (char == '}') {
+          depth--
+          while (open.isNotEmpty() && open.last().second >= depth) open.removeLast()
+        }
+      }
+    }
+    return open.map { it.first }
   }
 
   /** The attributes of a Rust function are on the lines above it. A blank line or code ends them. */

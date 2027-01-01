@@ -21,6 +21,7 @@ jvm_library(
     deps = [
         # do not sort,
         "@lib//:kotlin-stdlib",
+        "//libraries/kotlinx/serialization/json",
         "//platform/analysis-api:analysis",
         "//platform/core-api:core",
         "//platform/core-impl",

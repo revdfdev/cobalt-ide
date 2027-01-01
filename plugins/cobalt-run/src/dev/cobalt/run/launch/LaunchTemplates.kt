@@ -121,7 +121,9 @@ internal object LaunchTemplates {
 }
 
 /** The targets of the Cargo package in [root], read from its files. A workspace root with no package has none. */
-private class CargoCrate(private val root: Path) {
+internal class CargoCrate(private val root: Path) {
+  val hasLibrary: Boolean get() = Files.isRegularFile(root.resolve("src/lib.rs"))
+
   /** The name of the binary of `src/main.rs`: the package name, as Cargo names it when no `[[bin]]` renames it. */
   fun mainBinary(): String? {
     if (!Files.isRegularFile(root.resolve("src/main.rs"))) return null
