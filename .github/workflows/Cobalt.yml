@@ -5,8 +5,20 @@ on:
       - 'cobalt/v*'
   workflow_dispatch:
     inputs:
+      linux:
+        description: 'Build the Linux x64 .tar.gz'
+        type: boolean
+        default: true
+      windows:
+        description: 'Build the Windows x64 .exe'
+        type: boolean
+        default: true
+      macos:
+        description: 'Build the macOS aarch64 .sit and .dmg'
+        type: boolean
+        default: false
       system_properties:
-        description: 'Optional JVM system properties passed to CobaltInstallersBuildTarget (e.g. -Dintellij.build.target.os=linux)'
+        description: 'Optional JVM system properties passed to CobaltInstallersBuildTarget. They come after the target system and architecture, so they can replace them.'
         type: string
         default: ''
         required: false
@@ -19,15 +31,18 @@ on:
 permissions:
   contents: read
 
+# Each system has its own job. The jobs run in parallel, and each job packages only its own system and architecture.
+# A tag push builds Linux and Windows. macOS builds only when a manual run selects it.
 jobs:
-  distributions:
+  linux:
+    if: ${{ github.event_name == 'push' || inputs.linux }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
       - uses: ./.github/actions/build_ide
         with:
           product: cobalt
-          system_properties: ${{ inputs.system_properties }}
+          system_properties: -Dintellij.build.target.os=linux -Dintellij.build.target.arch=x64 ${{ inputs.system_properties }}
           android_ref: ${{ inputs.android_ref || '83c9f01c7a01d6d78da135bd5f76db43db83d75a' }}
       - name: upload-linux-x64
         uses: ./.github/actions/upload_ide
@@ -35,12 +50,34 @@ jobs:
           os: linux
           suffix: .tar.gz
           artifacts_dir: out/cobalt/artifacts
+
+  windows:
+    if: ${{ github.event_name == 'push' || inputs.windows }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: ./.github/actions/build_ide
+        with:
+          product: cobalt
+          system_properties: -Dintellij.build.target.os=windows -Dintellij.build.target.arch=x64 ${{ inputs.system_properties }}
+          android_ref: ${{ inputs.android_ref || '83c9f01c7a01d6d78da135bd5f76db43db83d75a' }}
       - name: upload-windows-x64
         uses: ./.github/actions/upload_ide
         with:
           os: windows
           suffix: .exe
           artifacts_dir: out/cobalt/artifacts
+
+  macos:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.macos }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: ./.github/actions/build_ide
+        with:
+          product: cobalt
+          system_properties: -Dintellij.build.target.os=mac -Dintellij.build.target.arch=aarch64 ${{ inputs.system_properties }}
+          android_ref: ${{ inputs.android_ref || '83c9f01c7a01d6d78da135bd5f76db43db83d75a' }}
       - name: upload-mac-aarch64
         uses: ./.github/actions/upload_ide
         with:
@@ -57,7 +94,7 @@ jobs:
 
   dmg:
     runs-on: macos-latest
-    needs: distributions
+    needs: macos
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
       - name: Download .dmg build scripts
@@ -80,9 +117,9 @@ jobs:
           artifacts_dir: .
 
   release:
-    needs: [distributions, dmg]
-    # The .dmg job fails when GitHub has no free macOS runner. The release then holds the .sit file.
-    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/cobalt/v') }}
+    needs: [linux, windows, macos, dmg]
+    # A tag push skips the macOS jobs. The release needs only the Linux and Windows files.
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/cobalt/v') && needs.linux.result == 'success' && needs.windows.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -98,7 +135,7 @@ jobs:
       - name: Generate SHA256SUMS
         run: |
           cd release-artifacts
-          for suffix in .tar.gz .exe -aarch64.sit; do
+          for suffix in .tar.gz .exe; do
             ls -- *"$suffix" >/dev/null || { echo "No $suffix file. The build is not complete."; exit 1; }
           done
           # The .dmg file contains the same application.
@@ -112,7 +149,11 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           VERSION="${TAG#cobalt/}"
-          NOTES="Unsigned preview build of Cobalt IDE ${VERSION} for Linux, Windows, and macOS. Verify SHA256SUMS before running."
+          SYSTEMS="Linux and Windows"
+          if compgen -G 'release-artifacts/*.dmg' >/dev/null || compgen -G 'release-artifacts/*.sit' >/dev/null; then
+            SYSTEMS="Linux, Windows, and macOS"
+          fi
+          NOTES="Unsigned preview build of Cobalt IDE ${VERSION} for ${SYSTEMS}. Verify SHA256SUMS before running."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-artifacts/* --clobber
           else
