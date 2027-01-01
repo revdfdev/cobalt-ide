@@ -19,6 +19,7 @@
 - Cobalt refuses a `.vsix` file for another system, and the message names both systems. (project owner, 2026-12-30; where: `VsCodeExtensionStore.kt` in `plugins/cobalt-vscode-host`)
 - Cobalt keeps the Android modules, because the owner wants Android support. The Android work starts after the one-week pause. (project owner, 2027-01-01; where: `android/`)
 - Cobalt gets its own Python support. The PyCharm modules stay in the repository. The Python work starts after the one-week pause. (project owner, 2027-01-01; where: `python/`)
+- Cobalt keeps multi-folder workspaces. (project owner, 2027-01-01; where: `plugins/cobalt-workspace`)
 - VSIX becomes the plugin system of Cobalt in the future. A Kotlin layer connects the VSIX extensions to the IDE. The JetBrains Marketplace stays until then. (project owner, 2026-12-30; where: `plugins/cobalt-vscode-host`)
 
 ## Release
@@ -29,4 +30,6 @@
 
 ## How the team works
 
+- Language support reaches maturity before any other feature starts. (project owner, 2027-01-01; where: `plugins/cobalt-{go,rust,web,cpp,erlang,ocaml}`)
+- The debugger must reach the standard of VS Code, GoLand or Android Studio. This is not negotiable. (project owner, 2027-01-01; where: `plugins/cobalt-debug`)
 - After cobalt-debug, no new feature starts for one week. Breakages get fixed first. Exception: the trial of the VS Code extension host with a Kotlin layer. (project owner, 2026-12-30; where: `plugins/cobalt-vscode-host/src/dev/cobalt/vscode/exthost`)
