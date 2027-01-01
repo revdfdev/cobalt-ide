@@ -16,11 +16,15 @@
 - Cobalt downloads the extension host of VS Code (VSCodium) one time, when the first extension starts. The installer does not contain it. (project owner, 2026-12-30; where: `HostRuntime.kt` in `plugins/cobalt-vscode-host`)
 - Each VSIX extension starts by itself, in its own process: right after its installation and when a project opens. After an update, it stays stopped where the user stopped it. The panel stays closed. An extension that the user stops stays stopped until the user starts it again. (project owner, 2026-12-30; where: `plugins/cobalt-vscode-host`)
 - Cobalt refuses a `.vsix` file for another system, and the message names both systems. (project owner, 2026-12-30; where: `VsCodeExtensionStore.kt` in `plugins/cobalt-vscode-host`)
+- Cobalt keeps the Android modules, because the owner wants Android support. The Android work starts after the one-week pause. (project owner, 2027-01-01; where: `android/`)
+- Cobalt gets its own Python support. The PyCharm modules stay in the repository. The Python work starts after the one-week pause. (project owner, 2027-01-01; where: `python/`)
 - VSIX becomes the plugin system of Cobalt in the future. A Kotlin layer connects the VSIX extensions to the IDE. The JetBrains Marketplace stays until then. (project owner, 2026-12-30; where: `plugins/cobalt-vscode-host`)
 
 ## Release
 
 - Cobalt uses no paid signing certificates. (project owner, 2026-12-30; where: `.github/workflows/Cobalt.yml`)
+- The build compiles all modules. We do not remove modules from the compile, because a wrong module list breaks the build. (project owner, 2027-01-01; where: `cobalt_installers` in `build/BUILD.bazel`)
+- CI keeps only the Cobalt IDE workflow. A tag builds Linux and Windows. macOS builds only when a manual run selects it. (project owner, 2027-01-01; where: `.github/workflows/Cobalt.yml`)
 
 ## How the team works
 
