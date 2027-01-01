@@ -108,6 +108,8 @@ runs:
       run: |
         # SYSTEM_PROPERTIES holds several arguments, so it is split on spaces. `set -f` stops glob expansion.
         set -f
+        # build-number.sh gives a growing build number to a tag build. An argument in SYSTEM_PROPERTIES comes later, so it can replace it.
+        SYSTEM_PROPERTIES="-Dbuild.number=$(sh .github/scripts/build-number.sh) $SYSTEM_PROPERTIES"
         cache_volume=()
         if [ "${{ inputs.bazel_cache }}" == true ]; then
           mkdir -p "$RUNNER_TEMP/bazel-disk-cache"
