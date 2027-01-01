@@ -38,3 +38,4 @@
 - The debugger must reach the standard of VS Code, GoLand or Android Studio. This is not negotiable. (project owner, 2027-01-01; where: `plugins/cobalt-debug`)
 - After cobalt-debug, no new feature starts for one week. Breakages get fixed first. Exception: the trial of the VS Code extension host with a Kotlin layer. (project owner, 2026-12-30; where: `plugins/cobalt-vscode-host/src/dev/cobalt/vscode/exthost`)
 - The Run and Debug view with `launch.json` counts as debugger work, so it may start during the one-week pause. (project owner, 2027-01-01; where: `.agents/trackers/cobalt-run-and-debug.md`)
+- The updates channel (GitHub updates, `.deb` with APT, AppImage with zsync) may start during the one-week pause. (project owner, 2027-01-02; where: `.agents/trackers/cobalt-updates.md`)
