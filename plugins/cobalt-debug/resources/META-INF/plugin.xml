@@ -14,6 +14,7 @@
     <module name="intellij.platform.core.ui"/>
     <module name="intellij.platform.ide"/>
     <module name="intellij.platform.ide.core"/>
+    <module name="intellij.platform.ide.impl"/>
     <module name="intellij.platform.lang"/>
     <module name="intellij.platform.lang.impl"/>
     <module name="intellij.platform.projectModel"/>
@@ -22,6 +23,7 @@
     <module name="intellij.platform.execution"/>
     <module name="intellij.platform.consoleView"/>
     <module name="intellij.platform.debugger"/>
+    <module name="intellij.platform.debugger.impl"/>
     <module name="intellij.libraries.eclipse.lsp4j.debug"/>
     <module name="intellij.libraries.eclipse.lsp4j.jsonrpc.debug"/>
     <module name="intellij.libraries.eclipse.lsp4j.jsonrpc"/>
@@ -32,6 +34,8 @@
     <configurationType implementation="dev.cobalt.debug.CobaltDebugConfigurationType"/>
     <programRunner implementation="dev.cobalt.debug.CobaltDebugRunner"/>
     <xdebugger.breakpointType implementation="dev.cobalt.debug.DapLineBreakpointType"/>
+    <xdebugger.breakpointType implementation="dev.cobalt.debug.DapExceptionBreakpointType"/>
+    <xdebugger.breakpointType implementation="dev.cobalt.debug.DapFunctionBreakpointType"/>
     <applicationConfigurable parentId="tools"
                              id="dev.cobalt.debug"
                              instance="dev.cobalt.debug.CobaltDebugConfigurable"

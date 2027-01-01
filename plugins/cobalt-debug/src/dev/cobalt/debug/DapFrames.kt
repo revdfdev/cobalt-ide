@@ -1,13 +1,16 @@
 package dev.cobalt.debug
 
 import com.intellij.icons.AllIcons
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.editor.Document
+import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.ui.ColoredTextContainer
 import com.intellij.ui.SimpleTextAttributes
+import com.intellij.util.ThreeState
 import com.intellij.xdebugger.XDebuggerUtil
 import com.intellij.xdebugger.XExpression
 import com.intellij.xdebugger.XSourcePosition
@@ -16,6 +19,7 @@ import com.intellij.xdebugger.evaluation.XDebuggerEvaluator.XEvaluationCallback
 import com.intellij.xdebugger.frame.XCompositeNode
 import com.intellij.xdebugger.frame.XExecutionStack
 import com.intellij.xdebugger.frame.XExecutionStack.XStackFrameContainer
+import com.intellij.xdebugger.frame.XInlineDebuggerDataCallback
 import com.intellij.xdebugger.frame.XNamedValue
 import com.intellij.xdebugger.frame.XStackFrame
 import com.intellij.xdebugger.frame.XSuspendContext
@@ -96,8 +100,21 @@ internal class DapStackFrame(private val process: DapDebugProcess, private val f
     XDebuggerUtil.getInstance().createPosition(file, frame.line - 1)
   }
   private val evaluator = DapEvaluator(process, frame.id)
+  private val inlineLines: Map<String, List<Int>> by lazy { position?.let(::namesByLine).orEmpty() }
+
+  val frameId: Int
+    get() = frame.id
 
   override fun getSourcePosition(): XSourcePosition? = position
+
+  /**
+   * The source positions where the inline value of the local [name] goes, or none outside the file of the frame.
+   * The values go at the lines from the start of the function to the stop line, as the default of VS Code does.
+   */
+  fun inlinePositions(name: String): List<XSourcePosition> {
+    val file = position?.file ?: return emptyList()
+    return inlineLines[name].orEmpty().mapNotNull { XDebuggerUtil.getInstance().createPosition(file, it) }
+  }
 
   override fun getEvaluator(): XDebuggerEvaluator = evaluator
 
@@ -112,8 +129,43 @@ internal class DapStackFrame(private val process: DapDebugProcess, private val f
   }
 
   override fun computeChildren(node: XCompositeNode) {
-    process.loadScopes(frame.id, node)
+    process.loadScopes(this, node)
   }
+}
+
+private const val MAX_INLINE_LINES = 100
+private val NAME = Regex("[A-Za-z_$][A-Za-z0-9_$]*")
+
+/**
+ * Maps each name to the 0-based lines where it appears, from the start of the function to the stop line.
+ * Without a language parser, the start of the function is the nearest line above that starts at column 0 and has a "(".
+ * The search stops after [MAX_INLINE_LINES] lines. Text after `//` is a comment and does not count.
+ */
+private fun namesByLine(position: XSourcePosition): Map<String, List<Int>> {
+  val text = ReadAction.compute<CharSequence?, RuntimeException> {
+    FileDocumentManager.getInstance().getDocument(position.file)?.immutableCharSequence
+  } ?: return emptyMap()
+  val lines = text.lines()
+  val stopLine = position.line
+  if (stopLine !in lines.indices) return emptyMap()
+  var startLine = stopLine
+  while (startLine > 0 && stopLine - startLine < MAX_INLINE_LINES && !isFunctionStart(lines[startLine])) {
+    startLine--
+  }
+  val result = LinkedHashMap<String, MutableList<Int>>()
+  for (line in startLine..stopLine) {
+    val code = lines[line].substringBefore("//")
+    for (match in NAME.findAll(code).map { it.value }.distinct()) {
+      result.getOrPut(match) { mutableListOf() }.add(line)
+    }
+  }
+  return result
+}
+
+private fun isFunctionStart(line: String): Boolean {
+  if (line.isEmpty() || line[0].isWhitespace()) return false
+  val first = line[0]
+  return first != '}' && first != '#' && first != '/' && first != '*' && '(' in line
 }
 
 /** A scope after the first one, such as globals or registers. It loads its variables when the user opens it. */
@@ -140,6 +192,7 @@ internal class DapValue(
   private val indexedVariables: Int?,
   private val evaluateName: String?,
   private val containerReference: Int?,
+  private val frame: DapStackFrame? = null,
 ) : XNamedValue(name) {
   override fun computePresentation(node: XValueNode, place: XValuePlace) {
     node.setPresentation(AllIcons.Nodes.Variable, XRegularValuePresentation(value, type?.takeIf { it.isNotBlank() }), variablesReference > 0)
@@ -155,6 +208,15 @@ internal class DapValue(
   }
 
   override fun getEvaluationExpression(): String? = evaluateName
+
+  /** A local of the frame shows its value at the end of each line where it appears. Other values show none. */
+  override fun computeInlineDebuggerData(callback: XInlineDebuggerDataCallback): ThreeState {
+    val frame = frame ?: return ThreeState.NO
+    val positions = frame.inlinePositions(name)
+    if (positions.isEmpty()) return ThreeState.NO
+    positions.forEach(callback::computed)
+    return ThreeState.YES
+  }
 
   override fun getModifier(): XValueModifier? {
     val container = containerReference ?: return null

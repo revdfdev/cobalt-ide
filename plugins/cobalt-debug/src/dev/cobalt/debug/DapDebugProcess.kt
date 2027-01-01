@@ -1,7 +1,6 @@
 package dev.cobalt.debug
 
 import com.intellij.diagnostic.rethrowControlFlowException
-import com.intellij.execution.filters.TextConsoleBuilderFactory
 import com.intellij.execution.process.ProcessHandler
 import com.intellij.execution.process.ProcessOutputTypes
 import com.intellij.execution.ui.ExecutionConsole
@@ -14,8 +13,10 @@ import com.intellij.xdebugger.XDebugProcess
 import com.intellij.xdebugger.XDebugProcessStarter
 import com.intellij.xdebugger.XDebugSession
 import com.intellij.xdebugger.XDebuggerManager
+import com.intellij.xdebugger.XDebuggerUtil
 import com.intellij.xdebugger.XSourcePosition
 import com.intellij.xdebugger.breakpoints.SuspendPolicy
+import com.intellij.xdebugger.breakpoints.XBreakpoint
 import com.intellij.xdebugger.breakpoints.XBreakpointHandler
 import com.intellij.xdebugger.breakpoints.XLineBreakpoint
 import com.intellij.xdebugger.evaluation.XDebuggerEditorsProvider
@@ -26,12 +27,16 @@ import com.intellij.xdebugger.frame.XValueChildrenList
 import com.intellij.xdebugger.frame.XValueModifier
 import org.eclipse.lsp4j.debug.BreakpointEventArguments
 import org.eclipse.lsp4j.debug.Capabilities
+import org.eclipse.lsp4j.debug.CompletionsArguments
 import org.eclipse.lsp4j.debug.ConfigurationDoneArguments
 import org.eclipse.lsp4j.debug.ContinueArguments
 import org.eclipse.lsp4j.debug.ContinuedEventArguments
 import org.eclipse.lsp4j.debug.DisconnectArguments
 import org.eclipse.lsp4j.debug.EvaluateArguments
+import org.eclipse.lsp4j.debug.EvaluateResponse
+import org.eclipse.lsp4j.debug.ExceptionInfoArguments
 import org.eclipse.lsp4j.debug.ExitedEventArguments
+import org.eclipse.lsp4j.debug.FunctionBreakpoint
 import org.eclipse.lsp4j.debug.InitializeRequestArguments
 import org.eclipse.lsp4j.debug.NextArguments
 import org.eclipse.lsp4j.debug.OutputEventArguments
@@ -40,6 +45,7 @@ import org.eclipse.lsp4j.debug.ScopesArguments
 import org.eclipse.lsp4j.debug.SetBreakpointsArguments
 import org.eclipse.lsp4j.debug.SetBreakpointsResponse
 import org.eclipse.lsp4j.debug.SetExceptionBreakpointsArguments
+import org.eclipse.lsp4j.debug.SetFunctionBreakpointsArguments
 import org.eclipse.lsp4j.debug.SetVariableArguments
 import org.eclipse.lsp4j.debug.Source
 import org.eclipse.lsp4j.debug.SourceBreakpoint
@@ -69,6 +75,7 @@ private const val FRAME_PAGE = 100
 private const val VARIABLE_PAGE = XCompositeNode.MAX_CHILDREN_TO_SHOW
 
 private typealias DapLineBreakpoint = XLineBreakpoint<DapBreakpointProperties>
+private typealias DapFunctionBreakpoint = XBreakpoint<DapFunctionBreakpointProperties>
 
 /**
  * One debug session over the Debug Adapter Protocol.
@@ -86,11 +93,14 @@ internal class DapDebugProcess(
   private val handler = DapProcessHandler(onTerminate = { endSession(detach = false) }, onDetach = { endSession(detach = true) })
   private val client = Client()
   private val breakpointHandler = LineBreakpointHandler()
+  private val exceptionHandler = ExceptionBreakpointHandler()
+  private val functionHandler = FunctionBreakpointHandler()
 
   private val lock = Any()
   private val breakpointsByPath = LinkedHashMap<String, MutableList<DapLineBreakpoint>>()
   private var runToCursor: Pair<String, Int>? = null
   private val breakpointsById = ConcurrentHashMap<Int, DapLineBreakpoint>()
+  private val functionBreakpoints = LinkedHashSet<DapFunctionBreakpoint>()
 
   private val configured = AtomicBoolean()
   private val requestSent = CompletableFuture<Unit>()
@@ -117,15 +127,11 @@ internal class DapDebugProcess(
 
   override fun getEditorsProvider(): XDebuggerEditorsProvider = DapEditorsProvider
 
-  override fun getBreakpointHandlers(): Array<XBreakpointHandler<*>> = arrayOf(breakpointHandler)
+  override fun getBreakpointHandlers(): Array<XBreakpointHandler<*>> = arrayOf(breakpointHandler, exceptionHandler, functionHandler)
 
   override fun doGetProcessHandler(): ProcessHandler = handler
 
-  override fun createConsole(): ExecutionConsole {
-    val console = TextConsoleBuilderFactory.getInstance().createBuilder(session.project).console
-    console.attachToProcess(handler)
-    return console
-  }
+  override fun createConsole(): ExecutionConsole = DapConsole(session.project, this, handler)
 
   override fun sessionInitialized() {
     AppExecutorUtil.getAppExecutorService().execute { startAdapter() }
@@ -139,6 +145,7 @@ internal class DapDebugProcess(
       this.connection = connection
       connection.whenClosed { finish(detached = false) }
       capabilities = connection.server.initialize(initializeArguments(spec)).get(INITIALIZE_TIMEOUT_SECONDS, TimeUnit.SECONDS) ?: Capabilities()
+      addExceptionBreakpoints(spec.kind)
       val request = when (spec.request) {
         DebugRequest.LAUNCH -> connection.server.launch(spec.arguments)
         DebugRequest.ATTACH -> connection.server.attach(spec.arguments)
@@ -177,10 +184,8 @@ internal class DapDebugProcess(
     for (path in paths) {
       sendBreakpoints(server, path)
     }
-    capabilities.exceptionBreakpointFilters?.let { filters ->
-      val defaults = filters.filter { it.default_ == true }.map { it.filter }.toTypedArray()
-      server.setExceptionBreakpoints(SetExceptionBreakpointsArguments().apply { this.filters = defaults }).reportFailure()
-    }
+    sendExceptionFilters(server)
+    sendFunctionBreakpoints(server)
     if (capabilities.supportsConfigurationDoneRequest == true) {
       server.configurationDone(ConfigurationDoneArguments()).reportFailure()
     }
@@ -221,13 +226,13 @@ internal class DapDebugProcess(
     val sent = mutableListOf<DapLineBreakpoint>()
     val sourceBreakpoints = mutableListOf<SourceBreakpoint>()
     for (breakpoint in breakpoints) {
-      val sourceBreakpoint = toSourceBreakpoint(breakpoint, path)
-      if (sourceBreakpoint == null) {
-        session.setBreakpointInvalid(breakpoint, CobaltDebugBundle.message("breakpoint.logpoint.unsupported"))
+      val unsupported = unsupportedReason(breakpoint)
+      if (unsupported != null) {
+        session.setBreakpointInvalid(breakpoint, unsupported)
       }
       else {
         sent.add(breakpoint)
-        sourceBreakpoints.add(sourceBreakpoint)
+        sourceBreakpoints.add(toSourceBreakpoint(breakpoint, path))
       }
     }
     if (cursorLine != null && sourceBreakpoints.none { it.line == cursorLine }) {
@@ -258,18 +263,26 @@ internal class DapDebugProcess(
     }
   }
 
-  /** Returns null for a breakpoint that only logs when the adapter has no log points. */
-  private fun toSourceBreakpoint(breakpoint: DapLineBreakpoint, path: String): SourceBreakpoint? {
+  /** The reason why the adapter cannot take [breakpoint], or null when it can. */
+  private fun unsupportedReason(breakpoint: DapLineBreakpoint): String? = when {
+    breakpoint.suspendPolicy == SuspendPolicy.NONE && capabilities.supportsLogPoints != true ->
+      CobaltDebugBundle.message("breakpoint.logpoint.unsupported")
+    hitConditionOf(breakpoint) != null && capabilities.supportsHitConditionalBreakpoints != true ->
+      CobaltDebugBundle.message("breakpoint.hit.count.unsupported")
+    else -> null
+  }
+
+  private fun hitConditionOf(breakpoint: DapLineBreakpoint): String? = breakpoint.properties?.hitCondition?.takeIf { it.isNotBlank() }
+
+  private fun toSourceBreakpoint(breakpoint: DapLineBreakpoint, path: String): SourceBreakpoint {
     val sourceBreakpoint = SourceBreakpoint().apply { line = breakpoint.line + 1 }
     val condition = breakpoint.conditionExpression?.expression?.takeIf { it.isNotBlank() }
     if (condition != null && capabilities.supportsConditionalBreakpoints == true) {
       sourceBreakpoint.condition = condition
     }
+    sourceBreakpoint.hitCondition = hitConditionOf(breakpoint)
     when (breakpoint.suspendPolicy) {
       SuspendPolicy.NONE -> {
-        if (capabilities.supportsLogPoints != true) {
-          return null
-        }
         val expression = breakpoint.logExpressionObject?.expression?.takeIf { it.isNotBlank() }
         sourceBreakpoint.logMessage = if (expression != null) "{$expression}"
         else CobaltDebugBundle.message("breakpoint.log.hit", path.substringAfterLast('/'), breakpoint.line + 1)
@@ -277,6 +290,115 @@ internal class DapDebugProcess(
       SuspendPolicy.ALL, SuspendPolicy.THREAD -> Unit
     }
     return sourceBreakpoint
+  }
+
+  private inner class ExceptionBreakpointHandler : XBreakpointHandler<XBreakpoint<DapExceptionBreakpointProperties>>(DapExceptionBreakpointType::class.java) {
+    override fun registerBreakpoint(breakpoint: XBreakpoint<DapExceptionBreakpointProperties>) = exceptionBreakpointChanged()
+
+    override fun unregisterBreakpoint(breakpoint: XBreakpoint<DapExceptionBreakpointProperties>, temporary: Boolean) = exceptionBreakpointChanged()
+  }
+
+  private fun exceptionBreakpointChanged() {
+    val server = server
+    if (server != null && configured.get()) {
+      sendExceptionFilters(server)
+    }
+  }
+
+  /**
+   * Adds one exception breakpoint for each filter of the adapter that has none yet, enabled as the adapter's default.
+   * The Breakpoints section and the Breakpoints dialog show them with a check box.
+   */
+  private fun addExceptionBreakpoints(kind: DebugAdapterKind) {
+    val filters = capabilities.exceptionBreakpointFilters.orEmpty()
+    if (filters.isEmpty()) return
+    val project = session.project
+    ApplicationManager.getApplication().invokeLater({
+      val type = XDebuggerUtil.getInstance().findBreakpointType(DapExceptionBreakpointType::class.java)
+      val manager = XDebuggerManager.getInstance(project).breakpointManager
+      val existing = manager.getBreakpoints(type).filter { it.properties.adapter == kind.name }
+      for (filter in filters) {
+        val label = filter.label ?: filter.filter
+        val breakpoint = existing.firstOrNull { it.properties.filter == filter.filter }
+        if (breakpoint != null) {
+          breakpoint.properties.label = label
+          continue
+        }
+        val properties = DapExceptionBreakpointProperties().apply {
+          adapter = kind.name
+          this.filter = filter.filter
+          this.label = label
+        }
+        manager.addBreakpoint(type, properties).isEnabled = filter.default_ == true
+      }
+    }, project.disposed)
+  }
+
+  /** Sends the filters whose breakpoint is enabled. A filter with no breakpoint yet uses the default of the adapter. */
+  private fun sendExceptionFilters(server: IDebugProtocolServer) {
+    val filters = capabilities.exceptionBreakpointFilters ?: return
+    val adapter = spec?.kind?.name ?: return
+    val breakpoints = XDebuggerManager.getInstance(session.project).breakpointManager
+      .getBreakpoints(DapExceptionBreakpointType::class.java)
+      .filter { it.properties.adapter == adapter }
+    val enabled = filters.filter { filter ->
+      breakpoints.firstOrNull { it.properties.filter == filter.filter }?.isEnabled ?: (filter.default_ == true)
+    }.map { it.filter }
+    server.setExceptionBreakpoints(SetExceptionBreakpointsArguments().apply { this.filters = enabled.toTypedArray() }).reportFailure()
+  }
+
+  private inner class FunctionBreakpointHandler : XBreakpointHandler<DapFunctionBreakpoint>(DapFunctionBreakpointType::class.java) {
+    override fun registerBreakpoint(breakpoint: DapFunctionBreakpoint) = updateFunctionBreakpoint(breakpoint, register = true)
+
+    override fun unregisterBreakpoint(breakpoint: DapFunctionBreakpoint, temporary: Boolean) = updateFunctionBreakpoint(breakpoint, register = false)
+  }
+
+  private fun updateFunctionBreakpoint(breakpoint: DapFunctionBreakpoint, register: Boolean) {
+    synchronized(lock) {
+      functionBreakpoints.remove(breakpoint)
+      if (register) {
+        functionBreakpoints.add(breakpoint)
+      }
+    }
+    val server = server
+    if (server != null && configured.get()) {
+      sendFunctionBreakpoints(server)
+    }
+  }
+
+  /** Sends all function breakpoints. DAP replaces them as a whole. */
+  private fun sendFunctionBreakpoints(server: IDebugProtocolServer) {
+    val breakpoints = synchronized(lock) { functionBreakpoints.filter { it.isEnabled } }
+    if (capabilities.supportsFunctionBreakpoints != true) {
+      if (breakpoints.isNotEmpty()) {
+        session.reportMessage(CobaltDebugBundle.message("breakpoint.function.unsupported"), MessageType.WARNING)
+      }
+      return
+    }
+    val arguments = SetFunctionBreakpointsArguments().apply {
+      this.breakpoints = breakpoints.map { breakpoint ->
+        FunctionBreakpoint().apply {
+          name = breakpoint.properties.function
+          val condition = breakpoint.conditionExpression?.expression?.takeIf { it.isNotBlank() }
+          if (condition != null && capabilities.supportsConditionalBreakpoints == true) {
+            this.condition = condition
+          }
+        }
+      }.toTypedArray()
+    }
+    server.setFunctionBreakpoints(arguments).whenComplete { response, error ->
+      if (error != null) {
+        session.reportError(errorMessage(error))
+        return@whenComplete
+      }
+      response?.breakpoints.orEmpty().forEachIndexed { index, result ->
+        val breakpoint = breakpoints.getOrNull(index) ?: return@forEachIndexed
+        if (!result.isVerified) {
+          val reason = result.message ?: CobaltDebugBundle.message("breakpoint.function.not.found")
+          session.reportMessage(CobaltDebugBundle.message("breakpoint.function.failed", breakpoint.properties.function, reason), MessageType.WARNING)
+        }
+      }
+    }
   }
 
   private fun clearRunToCursor(server: IDebugProtocolServer) {
@@ -403,13 +525,14 @@ internal class DapDebugProcess(
     }
   }
 
-  fun loadScopes(frameId: Int, node: XCompositeNode) {
+  /** Loads the first scope of [frame] as its variables, and each other scope as a group. The first scope has the inline values. */
+  fun loadScopes(frame: DapStackFrame, node: XCompositeNode) {
     val server = server ?: return node.setErrorMessage(CobaltDebugBundle.message("session.not.connected"))
-    server.scopes(ScopesArguments().apply { this.frameId = frameId })
+    server.scopes(ScopesArguments().apply { this.frameId = frame.frameId })
       .thenCompose { response ->
         val scopes = response?.scopes.orEmpty().toList()
         val first = scopes.firstOrNull() ?: return@thenCompose CompletableFuture.completedFuture(XValueChildrenList())
-        loadValues(VariablesArguments().apply { variablesReference = first.variablesReference }).thenApply { children ->
+        loadValues(VariablesArguments().apply { variablesReference = first.variablesReference }, frame).thenApply { children ->
           for (scope in scopes.drop(1)) {
             children.addBottomGroup(DapScopeGroup(this, scope))
           }
@@ -472,7 +595,7 @@ internal class DapDebugProcess(
     }
   }
 
-  private fun loadValues(arguments: VariablesArguments): CompletableFuture<XValueChildrenList> {
+  private fun loadValues(arguments: VariablesArguments, frame: DapStackFrame? = null): CompletableFuture<XValueChildrenList> {
     val server = server ?: return notConnected()
     val container = arguments.variablesReference
     return server.variables(arguments).thenApply { response ->
@@ -480,7 +603,7 @@ internal class DapDebugProcess(
       for (variable in response?.variables.orEmpty()) {
         children.add(DapValue(
           this, variable.name.orEmpty(), variable.value.orEmpty(), variable.type,
-          variable.variablesReference, variable.indexedVariables, variable.evaluateName, container,
+          variable.variablesReference, variable.indexedVariables, variable.evaluateName, container, frame,
         ))
       }
       children
@@ -504,6 +627,35 @@ internal class DapDebugProcess(
       }
     }
   }
+
+  /** Evaluates an expression of the debug console in the current frame, with the `repl` context of VS Code. */
+  fun evaluateInConsole(expression: String): CompletableFuture<EvaluateResponse> {
+    val server = server ?: return notConnected()
+    val arguments = EvaluateArguments().apply {
+      this.expression = expression
+      frameId = currentFrameId()
+      context = "repl"
+    }
+    return server.evaluate(arguments)
+  }
+
+  /** The completions of the adapter for [text] at the 0-based [offset]. An adapter without completions gives none. */
+  fun completions(text: String, offset: Int): CompletableFuture<List<String>> {
+    val server = server
+    if (server == null || capabilities.supportsCompletionsRequest != true) {
+      return CompletableFuture.completedFuture(emptyList())
+    }
+    val arguments = CompletionsArguments().apply {
+      this.text = text
+      column = offset + 1
+      frameId = currentFrameId()
+    }
+    return server.completions(arguments).thenApply { response ->
+      response?.targets.orEmpty().mapNotNull { it.text ?: it.label }.distinct()
+    }
+  }
+
+  private fun currentFrameId(): Int? = (session.currentStackFrame as? DapStackFrame)?.frameId
 
   fun setVariable(containerReference: Int, name: String, value: String, callback: XValueModifier.XModificationCallback) {
     val server = server ?: return callback.errorOccurred(CobaltDebugBundle.message("session.not.connected"))
@@ -543,14 +695,31 @@ internal class DapDebugProcess(
             lastThreadId = context.activeThreadId
             session.positionReached(context)
             if (arguments?.reason == "exception") {
-              val text = arguments?.text ?: arguments?.description
-              if (text != null) {
-                session.reportMessage(text, MessageType.WARNING)
-              }
+              reportException(server, context.activeThreadId, arguments)
             }
           }
         }
       }
+  }
+
+  /** Shows the type and message of the exception that stopped the thread, from `exceptionInfo` when the adapter has it. */
+  private fun reportException(server: IDebugProtocolServer, threadId: Int, arguments: StoppedEventArguments) {
+    val fallback = arguments.text ?: arguments.description
+    if (capabilities.supportsExceptionInfoRequest != true) {
+      fallback?.let(::showException)
+      return
+    }
+    server.exceptionInfo(ExceptionInfoArguments().apply { this.threadId = threadId }).whenComplete { info, error ->
+      val text = if (error != null || info == null) fallback
+      else listOfNotNull(info.exceptionId?.takeIf { it.isNotBlank() }, (info.description ?: info.details?.message)?.takeIf { it.isNotBlank() })
+        .joinToString(": ").ifEmpty { fallback }
+      text?.let(::showException)
+    }
+  }
+
+  private fun showException(text: String) {
+    handler.print(CobaltDebugBundle.message("session.exception", text) + "\n", ProcessOutputTypes.STDERR)
+    session.reportMessage(CobaltDebugBundle.message("session.exception", text), MessageType.WARNING)
   }
 
   private fun onOutput(arguments: OutputEventArguments?) {
