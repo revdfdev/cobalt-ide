@@ -4,6 +4,7 @@ import com.intellij.execution.configurations.PathEnvironmentVariableUtil
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.util.SystemInfo
+import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.execution.ParametersListUtil
@@ -267,5 +268,14 @@ object CobaltProjectDetector {
     if (depth != 0) return emptyList()
     val block = json.substring(start, i - 1)
     return Regex(""""([^"]+)"\s*:""").findAll(block).map { it.groupValues[1] }.toList()
+  }
+}
+
+/** The workspace folders as VS Code sees them: the content roots that no other content root contains. */
+internal object CobaltWorkspaceFolders {
+  @RequiresReadLock
+  fun topLevel(project: Project): List<String> {
+    val roots = ProjectRootManager.getInstance(project).contentRoots
+    return roots.filter { root -> roots.none { other -> VfsUtilCore.isAncestor(other, root, true) } }.map { it.path }
   }
 }
