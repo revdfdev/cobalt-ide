@@ -5,6 +5,9 @@ import com.intellij.execution.RunManager
 import com.intellij.execution.configuration.EnvironmentVariablesTextFieldWithBrowseButton
 import com.intellij.execution.executors.DefaultRunExecutor
 import com.intellij.execution.impl.EditConfigurationsDialog
+import com.intellij.openapi.application.EDT
+import com.intellij.openapi.application.readAction
+import com.intellij.openapi.components.service
 import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.ComboBox
@@ -19,6 +22,10 @@ import com.intellij.ui.components.JBTextField
 import com.intellij.ui.content.ContentFactory
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.awt.BorderLayout
 import java.awt.FlowLayout
 import java.awt.Font
@@ -52,6 +59,7 @@ private class CobaltRunPanel(private val project: Project) : JBPanel<CobaltRunPa
   private val extraArgsField = JBTextField("", 30)
   private val environmentField = EnvironmentVariablesTextFieldWithBrowseButton()
   private val runButton = JButton(CobaltRunBundle.message("run.toolwindow.run"))
+  private var refreshJob: Job? = null
 
   init {
     border = JBUI.Borders.empty(6)
@@ -107,10 +115,19 @@ private class CobaltRunPanel(private val project: Project) : JBPanel<CobaltRunPa
     })
   }
 
+  /** The search reads the disk, so it runs off the EDT. A new search cancels the search before it. */
   private fun refreshDirs() {
+    refreshJob?.cancel()
+    refreshJob = project.service<CobaltRunScope>().scope.launch {
+      val roots = readAction { CobaltProjectDetector.workspaceDirs(project) }
+      val dirs = withContext(Dispatchers.IO) { CobaltProjectDetector.findProjectDirs(roots) }
+      withContext(Dispatchers.EDT) { showDirs(dirs) }
+    }
+  }
+
+  private fun showDirs(dirs: List<String>) {
     val prev = dirBox.selectedItem as? String
     dirModel.removeAllElements()
-    val dirs = CobaltProjectDetector.workspaceDirs(project)
     dirs.forEach(dirModel::addElement)
     if (prev != null && prev in dirs) {
       dirBox.selectedItem = prev

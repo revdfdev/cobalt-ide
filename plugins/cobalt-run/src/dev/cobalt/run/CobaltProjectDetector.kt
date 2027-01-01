@@ -4,10 +4,23 @@ import com.intellij.execution.configurations.PathEnvironmentVariableUtil
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.util.concurrency.annotations.RequiresBackgroundThread
 import com.intellij.util.execution.ParametersListUtil
+import java.io.IOException
 import java.nio.charset.StandardCharsets
+import java.nio.file.DirectoryIteratorException
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
+import kotlin.io.path.invariantSeparatorsPathString
+
+/** A monorepo keeps its projects in subfolders, such as `rust/` or `services/api/`. The search goes this deep below a workspace folder. */
+private const val MAX_SEARCH_DEPTH = 3
+private const val MAX_PROJECT_DIRS = 50
+private const val MAX_VISITED_DIRS = 2000
+
+/** Folders that hold build output or downloaded packages, not a project of the user. */
+private val SKIPPED_DIRS = setOf("node_modules", "target", "build", "dist", "out", "vendor", "venv", "__pycache__", "_build", "_opam")
 
 /** An action that a project file, the [manifest], makes possible. */
 data class DetectedRunAction(
@@ -36,6 +49,39 @@ object CobaltProjectDetector {
       project.basePath?.let(seen::add)
     }
     return seen.toList()
+  }
+
+  /**
+   * Returns each directory that holds a project file, in [roots] and up to [MAX_SEARCH_DEPTH] levels below them.
+   * The search skips hidden folders, [SKIPPED_DIRS] and links. When it finds no project file, it returns [roots].
+   */
+  @RequiresBackgroundThread
+  fun findProjectDirs(roots: List<String>): List<String> {
+    val found = LinkedHashSet<String>()
+    var visited = 0
+    val queue = ArrayDeque<Pair<Path, Int>>()
+    roots.mapNotNullTo(queue) { root -> runCatching { Path.of(root) }.getOrNull()?.let { it to 0 } }
+    while (queue.isNotEmpty() && found.size < MAX_PROJECT_DIRS && visited < MAX_VISITED_DIRS) {
+      val (dir, depth) = queue.removeFirst()
+      visited++
+      if (MANIFESTS.any { Files.isRegularFile(dir.resolve(it)) }) found.add(dir.invariantSeparatorsPathString)
+      if (depth == MAX_SEARCH_DEPTH) continue
+      val children = try {
+        Files.newDirectoryStream(dir) { child ->
+          val name = child.fileName.toString()
+          !name.startsWith(".") && name !in SKIPPED_DIRS && Files.isDirectory(child, LinkOption.NOFOLLOW_LINKS)
+        }.use { stream -> stream.sortedBy { it.fileName.toString() } }
+      }
+      // The user cannot read this folder, or it is gone. The search goes on with the other folders.
+      catch (_: IOException) {
+        continue
+      }
+      catch (_: DirectoryIteratorException) {
+        continue
+      }
+      children.mapTo(queue) { it to depth + 1 }
+    }
+    return found.toList().ifEmpty { roots }
   }
 
   fun detectActions(dirPath: String): List<DetectedRunAction> {

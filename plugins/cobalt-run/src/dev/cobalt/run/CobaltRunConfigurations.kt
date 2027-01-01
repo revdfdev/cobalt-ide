@@ -66,9 +66,9 @@ internal class CobaltRunStartupActivity : ProjectActivity {
 
     val runManager = RunManager.getInstanceAsync(project)
     if (runManager.allSettings.isNotEmpty()) return
-    val directories = readAction { CobaltProjectDetector.workspaceDirs(project) }
+    val roots = readAction { CobaltProjectDetector.workspaceDirs(project) }
     val actions = withContext(Dispatchers.IO) {
-      directories.flatMap { directory -> CobaltProjectDetector.detectMainActions(directory).map { directory to it } }
+      CobaltProjectDetector.findProjectDirs(roots).flatMap { directory -> CobaltProjectDetector.detectMainActions(directory).map { directory to it } }
     }.take(MAX_INITIAL_CONFIGURATIONS)
     if (actions.isEmpty()) return
 
