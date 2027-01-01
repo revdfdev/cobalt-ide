@@ -32,8 +32,9 @@ Stays the same: the update code of `platform/`, the code of `updater/`, the rule
 6. Make the AppImage with zsync data, and prove AppImageUpdate → R9
 
 ## Next step
-Slices 1 to 3 are built (`8208ba213419`, `562dcfa23b69`, `d1bace8c034a`). No tag build has run them yet, so no stage cell is proven.
-Blocker for slice 4: two `cobalt/v*` tags publish two releases. This needs the approval of the user.
+Slices 1, 2, 3, 5 and 6 are built (`8208ba213419`, `562dcfa23b69`, `d1bace8c034a`, `93e900631aca`, `fd13884155ff`). No tag build has run them yet, so no stage cell is proven.
+Blocker for slice 4 and for the proof of R5 to R9: two `cobalt/v*` tags publish two releases. This needs the approval of the user.
+Blocker for R8: the user adds the secret `APT_GPG_PRIVATE_KEY`. Until then, the `apt` job fails.
 The unit test of slice 2 is not written. CI runs no tests, and no local build is allowed, so no runner can run it.
 
 ## Decisions
