@@ -16,6 +16,11 @@ object CobaltInstallersBuildTarget {
     buildStepsToSkip += BuildOptions.WIN_SIGN_STEP
     // Avoids upstream AppUIUtil.removeTraceConsents crash on immutable empty consents during headless traverseUI.
     buildStepsToSkip += BuildOptions.SEARCHABLE_OPTIONS_INDEX_STEP
+    // The release holds only the .tar.gz, the .exe and the macOS files.
+    buildStepsToSkip += BuildOptions.WINDOWS_ZIP_STEP
+    buildStepsToSkip += BuildOptions.CROSS_PLATFORM_DISTRIBUTION_STEP
+    buildStepsToSkip += BuildOptions.MAVEN_ARTIFACTS_STEP
+    buildStepsToSkip += BuildOptions.DOC_AUTHORING_ASSETS_STEP
     if (OsFamily.currentOs == OsFamily.MACOS) {
       buildStepsToSkip += BuildOptions.WINDOWS_EXE_INSTALLER_STEP
     }
