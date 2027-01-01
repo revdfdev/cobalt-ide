@@ -24,7 +24,7 @@
 
 - Cobalt uses no paid signing certificates. (project owner, 2026-12-30; where: `.github/workflows/Cobalt.yml`)
 - The build compiles all modules. We do not remove modules from the compile, because a wrong module list breaks the build. (project owner, 2027-01-01; where: `cobalt_installers` in `build/BUILD.bazel`)
-- CI keeps only the Cobalt IDE workflow. A tag builds Linux and Windows. macOS builds only when a manual run selects it. (project owner, 2027-01-01; where: `.github/workflows/Cobalt.yml`)
+- CI keeps only the Cobalt IDE workflow. A tag builds Linux, Windows and macOS. (project owner, 2027-01-01; where: `.github/workflows/Cobalt.yml`)
 
 ## How the team works
 
