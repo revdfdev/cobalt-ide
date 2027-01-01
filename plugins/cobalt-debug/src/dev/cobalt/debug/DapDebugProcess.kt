@@ -298,11 +298,17 @@ internal class DapDebugProcess(
     override fun unregisterBreakpoint(breakpoint: XBreakpoint<DapExceptionBreakpointProperties>, temporary: Boolean) = exceptionBreakpointChanged()
   }
 
+  /**
+   * Sends the filters in a later EDT task. [addExceptionBreakpoints] adds a breakpoint enabled and can then disable it.
+   * The later task reads the final state, so a filter that is off by default never reaches the adapter.
+   */
   private fun exceptionBreakpointChanged() {
-    val server = server
-    if (server != null && configured.get()) {
-      sendExceptionFilters(server)
-    }
+    ApplicationManager.getApplication().invokeLater({
+      val server = server
+      if (server != null && configured.get() && !finished.get()) {
+        sendExceptionFilters(server)
+      }
+    }, session.project.disposed)
   }
 
   /**

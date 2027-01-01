@@ -2,6 +2,7 @@ package dev.cobalt.debug
 
 import com.intellij.execution.ExecutionException
 import com.intellij.execution.configurations.GeneralCommandLine
+import com.intellij.execution.configurations.PathEnvironmentVariableUtil
 import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.SystemInfo
@@ -120,7 +121,7 @@ internal object DapLaunchSpecs {
       DebugAdapterKind.LLDB, DebugAdapterKind.GDB -> listOf(resolve(program, workingDirectory)) + arguments
       DebugAdapterKind.JS_DEBUG -> {
         val node = DebugToolLocator.node(paths) ?: throw ExecutionException(CobaltDebugBundle.message("run.error.node"))
-        listOf(node, resolve(program, workingDirectory)) + arguments
+        listOf(runtimeOf(options, node), resolve(program, workingDirectory)) + arguments
       }
     }
     return GeneralCommandLine(command)
@@ -193,6 +194,15 @@ internal object DapLaunchSpecs {
     }
   }
 
+  /** The runtime of a Node.js program: [CobaltDebugOptions.runtimeExecutable] as a path or found on the PATH, else [node]. */
+  private fun runtimeOf(options: CobaltDebugOptions, node: String): String {
+    val runtime = options.runtimeExecutable?.trim()?.takeIf { it.isNotEmpty() } ?: return node
+    val asPath = File(runtime).takeIf { it.isAbsolute && it.canExecute() }?.path
+    return asPath
+           ?: PathEnvironmentVariableUtil.findInPath(runtime)?.path
+           ?: throw ExecutionException(CobaltDebugBundle.message("run.error.runtime", runtime))
+  }
+
   private fun jsDebugArguments(options: CobaltDebugOptions, sessionName: String, workingDirectory: String, node: String): Map<String, Any?> {
     return when (options.request) {
       DebugRequest.LAUNCH -> linkedMapOf(
@@ -203,7 +213,7 @@ internal object DapLaunchSpecs {
         "args" to ParametersListUtil.parse(options.programArguments.orEmpty()),
         "cwd" to workingDirectory,
         "env" to LinkedHashMap(options.environment),
-        "runtimeExecutable" to node,
+        "runtimeExecutable" to runtimeOf(options, node),
         "console" to "internalConsole",
         "outputCapture" to "std",
         "sourceMaps" to true,

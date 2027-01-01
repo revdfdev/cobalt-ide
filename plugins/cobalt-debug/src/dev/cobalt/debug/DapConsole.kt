@@ -6,7 +6,6 @@ import com.intellij.execution.filters.TextConsoleBuilderFactory
 import com.intellij.execution.process.ProcessHandler
 import com.intellij.execution.ui.ConsoleView
 import com.intellij.execution.ui.ConsoleViewContentType
-import com.intellij.execution.ui.ExecutionConsole
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CustomShortcutSet
@@ -33,16 +32,23 @@ private const val MAX_HISTORY = 100
  * The debug console of a session, as in VS Code. It shows the output of the program and of the adapter.
  * The input line at the bottom evaluates an expression in the current frame. The adapter completes names.
  * Up and Down go through the earlier expressions.
+ * It is a [ConsoleView], because the debugger casts the console of a session to [ConsoleView].
  */
-internal class DapConsole(project: Project, private val process: DapDebugProcess, handler: ProcessHandler) : ExecutionConsole {
-  private val console: ConsoleView = TextConsoleBuilderFactory.getInstance().createBuilder(project).console
+internal class DapConsole private constructor(
+  project: Project,
+  private val process: DapDebugProcess,
+  handler: ProcessHandler,
+  private val console: ConsoleView,
+) : ConsoleView by console {
+  constructor(project: Project, process: DapDebugProcess, handler: ProcessHandler) :
+    this(project, process, handler, TextConsoleBuilderFactory.getInstance().createBuilder(project).console)
+
   private val input = TextFieldWithAutoCompletion(project, CompletionProvider(process), false, null)
   private val panel = JPanel(BorderLayout())
   private val history = ArrayDeque<String>()
   private var historyIndex = 0
 
   init {
-    Disposer.register(this, console)
     console.attachToProcess(handler)
     input.setPlaceholder(CobaltDebugBundle.message("console.input.placeholder"))
     input.setShowPlaceholderWhenFocused(true)
@@ -58,7 +64,10 @@ internal class DapConsole(project: Project, private val process: DapDebugProcess
 
   override fun getPreferredFocusableComponent(): JComponent = input
 
-  override fun dispose() = Unit
+  /** Disposes the inner console. The key actions of the input line are children of this console in the [Disposer] tree. */
+  override fun dispose() {
+    console.dispose()
+  }
 
   /** A key of the input line. An open completion list keeps the key for itself. */
   private fun registerKey(keyCode: Int, action: () -> Unit) {

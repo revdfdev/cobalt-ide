@@ -136,9 +136,12 @@ internal class DapStackFrame(private val process: DapDebugProcess, private val f
 private const val MAX_INLINE_LINES = 100
 private val NAME = Regex("[A-Za-z_$][A-Za-z0-9_$]*")
 
+private val FUNCTION_KEYWORD = Regex("""^\s*(?:(?:pub(?:\([^)]*\))?|async|unsafe|const|static|export|default|public|private|protected|override)\s+)*(?:fn|func|function|def)\b""")
+private val CONTROL_KEYWORD = Regex("""^\s*(?:\}\s*)?(?:if|else|for|while|switch|match|catch|try|do|loop|with|return)\b""")
+
 /**
  * Maps each name to the 0-based lines where it appears, from the start of the function to the stop line.
- * Without a language parser, the start of the function is the nearest line above that starts at column 0 and has a "(".
+ * Without a language parser, the start of the function is the nearest line above that [isFunctionStart] accepts.
  * The search stops after [MAX_INLINE_LINES] lines. Text after `//` is a comment and does not count.
  */
 private fun namesByLine(position: XSourcePosition): Map<String, List<Int>> {
@@ -148,8 +151,9 @@ private fun namesByLine(position: XSourcePosition): Map<String, List<Int>> {
   val lines = text.lines()
   val stopLine = position.line
   if (stopLine !in lines.indices) return emptyMap()
+  val stopIndent = indentOf(lines[stopLine])
   var startLine = stopLine
-  while (startLine > 0 && stopLine - startLine < MAX_INLINE_LINES && !isFunctionStart(lines[startLine])) {
+  while (startLine > 0 && stopLine - startLine < MAX_INLINE_LINES && !isFunctionStart(lines[startLine], stopIndent)) {
     startLine--
   }
   val result = LinkedHashMap<String, MutableList<Int>>()
@@ -162,11 +166,21 @@ private fun namesByLine(position: XSourcePosition): Map<String, List<Int>> {
   return result
 }
 
-private fun isFunctionStart(line: String): Boolean {
-  if (line.isEmpty() || line[0].isWhitespace()) return false
+/**
+ * A line that starts a function: a function keyword (`fn`, `func`, `function`, `def`), a line at column 0 with a "(",
+ * or a line with less indent than the stop line that has a "(", ends with "{" and is not a control statement.
+ * The last form finds a method of a JavaScript class or a C++ class.
+ */
+private fun isFunctionStart(line: String, stopIndent: Int): Boolean {
+  if (line.isBlank()) return false
+  if (FUNCTION_KEYWORD.containsMatchIn(line)) return true
   val first = line[0]
-  return first != '}' && first != '#' && first != '/' && first != '*' && '(' in line
+  if (!first.isWhitespace()) return first != '}' && first != '#' && first != '/' && first != '*' && '(' in line
+  val code = line.substringBefore("//").trimEnd()
+  return indentOf(line) < stopIndent && '(' in code && code.endsWith("{") && !CONTROL_KEYWORD.containsMatchIn(code)
 }
+
+private fun indentOf(line: String): Int = line.indexOfFirst { !it.isWhitespace() }.let { if (it < 0) line.length else it }
 
 /** A scope after the first one, such as globals or registers. It loads its variables when the user opens it. */
 internal class DapScopeGroup(private val process: DapDebugProcess, private val scope: Scope) : XValueGroup(scope.name.orEmpty()) {

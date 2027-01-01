@@ -65,6 +65,9 @@ class CobaltDebugOptions : RunConfigurationOptions() {
   var processId: Int by property(0)
   var attachPort: Int by property(DEFAULT_INSPECTOR_PORT)
   var stopOnEntry: Boolean by property(false)
+
+  /** The `runtimeExecutable` of a js-debug launch, such as `tsx` for TypeScript. Empty means Node.js. */
+  var runtimeExecutable: String? by string()
 }
 
 class CobaltDebugConfiguration(project: Project, factory: ConfigurationFactory, name: String)

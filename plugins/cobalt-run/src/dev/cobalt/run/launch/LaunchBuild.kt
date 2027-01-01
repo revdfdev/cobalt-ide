@@ -18,7 +18,7 @@ private const val MAX_ERROR_LINES = 30
 internal object LaunchBuild {
   /**
    * Runs `cargo` with [args] and `--message-format=json`, and returns the path of the executable that it built.
-   * With more than one executable, it takes the last one, as CodeLLDB does when the arguments select one target.
+   * The arguments must select one executable, as CodeLLDB requires. With more than one, it fails with their names.
    */
   @RequiresBackgroundThread
   fun cargoExecutable(args: List<String>, directory: String, indicator: ProgressIndicator): String {
@@ -28,8 +28,13 @@ internal object LaunchBuild {
       .mapNotNull { line -> runCatching { Jsonc.parse(line) as? Map<*, *> }.getOrNull() }
       .filter { it["reason"] == "compiler-artifact" }
       .mapNotNull { it["executable"] as? String }
+      .distinct()
       .toList()
-    return executables.lastOrNull() ?: throw LaunchException(CobaltRunBundle.message("launch.build.no.executable", args.joinToString(" ")))
+    if (executables.size > 1) {
+      val names = executables.joinToString("\n") { it.substringAfterLast('/').substringAfterLast('\\') }
+      throw LaunchException(CobaltRunBundle.message("launch.build.many.executables", args.joinToString(" "), names))
+    }
+    return executables.singleOrNull() ?: throw LaunchException(CobaltRunBundle.message("launch.build.no.executable", args.joinToString(" ")))
   }
 
   /** Compiles one C or C++ file with debug information into [outputPath]. */

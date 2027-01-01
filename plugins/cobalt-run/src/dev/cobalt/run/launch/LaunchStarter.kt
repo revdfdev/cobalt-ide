@@ -147,6 +147,7 @@ internal object LaunchStarter {
     options.workingDirectory = launch.string("cwd") ?: launch.folder
     options.environment = LinkedHashMap(environmentOf(launch))
     options.stopOnEntry = launch.boolean("stopOnEntry") || launch.boolean("stopAtEntry")
+    options.runtimeExecutable = launch.string("runtimeExecutable")
     options.goMode = goModeOf(launch)
     if (options.request == DebugRequest.ATTACH) {
       when (adapter) {
