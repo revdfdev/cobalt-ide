@@ -32,6 +32,23 @@
     <errorHandler implementation="dev.cobalt.customization.CobaltErrorReportSubmitter"/>
     <configurationType implementation="dev.cobalt.run.CobaltRunConfigurationType"/>
     <runConfigurationProducer implementation="dev.cobalt.run.CobaltRunConfigurationProducer"/>
+    <configurationType implementation="dev.cobalt.run.GoConfigurationType"/>
+    <configurationType implementation="dev.cobalt.run.CargoConfigurationType"/>
+    <configurationType implementation="dev.cobalt.run.CMakeConfigurationType"/>
+    <configurationType implementation="dev.cobalt.run.MakeConfigurationType"/>
+    <configurationType implementation="dev.cobalt.run.Rebar3ConfigurationType"/>
+    <configurationType implementation="dev.cobalt.run.DuneConfigurationType"/>
+    <configurationType implementation="dev.cobalt.run.NodeConfigurationType"/>
+    <configurationType implementation="dev.cobalt.run.NpmConfigurationType"/>
+    <configurationType implementation="dev.cobalt.run.ExecutableConfigurationType"/>
+    <runConfigurationProducer implementation="dev.cobalt.run.GoConfigurationProducer"/>
+    <runConfigurationProducer implementation="dev.cobalt.run.CargoConfigurationProducer"/>
+    <runConfigurationProducer implementation="dev.cobalt.run.CMakeConfigurationProducer"/>
+    <runConfigurationProducer implementation="dev.cobalt.run.MakeConfigurationProducer"/>
+    <runConfigurationProducer implementation="dev.cobalt.run.Rebar3ConfigurationProducer"/>
+    <runConfigurationProducer implementation="dev.cobalt.run.DuneConfigurationProducer"/>
+    <runConfigurationProducer implementation="dev.cobalt.run.NodeConfigurationProducer"/>
+    <runConfigurationProducer implementation="dev.cobalt.run.NpmConfigurationProducer"/>
     <postStartupActivity implementation="dev.cobalt.run.CobaltRunStartupActivity"/>
     <runLineMarkerContributor language="Go" implementationClass="dev.cobalt.run.CobaltRunLineMarkerContributor"/>
     <runLineMarkerContributor language="Rust" implementationClass="dev.cobalt.run.CobaltRunLineMarkerContributor"/>

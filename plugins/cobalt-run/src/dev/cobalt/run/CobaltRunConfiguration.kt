@@ -1,7 +1,5 @@
 package dev.cobalt.run
 
-import com.intellij.execution.DefaultExecutionResult
-import com.intellij.execution.ExecutionException
 import com.intellij.execution.Executor
 import com.intellij.execution.configuration.EnvironmentVariablesData
 import com.intellij.execution.configuration.EnvironmentVariablesTextFieldWithBrowseButton
@@ -21,14 +19,10 @@ import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory
 import com.intellij.openapi.options.SettingsEditor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.TextFieldWithBrowseButton
-import com.intellij.terminal.TerminalExecutionConsoleBuilder
 import com.intellij.ui.RawCommandLineEditor
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.util.execution.ParametersListUtil
-import java.nio.file.Files
-import java.nio.file.InvalidPathException
-import java.nio.file.Path
 import javax.swing.JComponent
 
 /** The run configuration type "Cobalt Run". It runs one command in one directory, for each Cobalt language. */
@@ -65,7 +59,7 @@ class CobaltRunOptions : RunConfigurationOptions() {
 }
 
 class CobaltRunConfiguration(project: Project, factory: ConfigurationFactory, name: String)
-  : RunConfigurationBase<CobaltRunOptions>(project, factory, name) {
+  : RunConfigurationBase<CobaltRunOptions>(project, factory, name), CobaltCommandConfiguration {
 
   public override fun getOptions(): CobaltRunOptions = super.getOptions() as CobaltRunOptions
 
@@ -74,39 +68,20 @@ class CobaltRunConfiguration(project: Project, factory: ConfigurationFactory, na
   override fun checkConfiguration() {
     val binary = command().firstOrNull() ?: throw RuntimeConfigurationError(CobaltRunBundle.message("config.error.command"))
     val directory = getOptions().workingDirectory.orEmpty()
-    if (!isDirectory(directory)) throw RuntimeConfigurationError(CobaltRunBundle.message("config.error.directory", directory))
+    if (!CobaltProcesses.isDirectory(directory)) throw RuntimeConfigurationError(CobaltRunBundle.message("config.error.directory", directory))
     if (CobaltProcesses.resolveBinary(binary) == null) {
       throw RuntimeConfigurationWarning(CobaltRunBundle.message("config.warning.tool.missing", binary))
     }
   }
 
-  /** Runs as the Cobalt Run panel does: with a PTY, and with a terminal view in the Run tool window. */
-  override fun getState(executor: Executor, environment: ExecutionEnvironment): RunProfileState = RunProfileState { _, _ ->
+  override fun getState(executor: Executor, environment: ExecutionEnvironment): RunProfileState {
     val options = getOptions()
-    val command = command()
-    val binary = command.firstOrNull() ?: throw ExecutionException(CobaltRunBundle.message("config.error.command"))
-    val binaryPath = CobaltProcesses.resolveBinary(binary)
-                     ?: throw ExecutionException(CobaltRunBundle.message("config.warning.tool.missing", binary))
-    val handler = CobaltProcesses.start(
-      binaryPath,
-      command.drop(1),
-      options.workingDirectory.orEmpty(),
-      options.environment,
-      options.isPassParentEnvironment,
-    )
-    val console = TerminalExecutionConsoleBuilder(project).build()
-    console.attachToProcess(handler)
-    DefaultExecutionResult(console, handler)
+    return CobaltProcesses.terminalState(project, command(), options.workingDirectory.orEmpty(), options.environment, options.isPassParentEnvironment)
   }
 
-  private fun command(): List<String> = ParametersListUtil.parse(getOptions().commandLine.orEmpty())
+  override fun command(): List<String> = ParametersListUtil.parse(getOptions().commandLine.orEmpty())
 
-  private fun isDirectory(path: String): Boolean = try {
-    path.isNotBlank() && Files.isDirectory(Path.of(path))
-  }
-  catch (_: InvalidPathException) {
-    false
-  }
+  override val workingDirectory: String? get() = getOptions().workingDirectory
 }
 
 private class CobaltRunSettingsEditor(project: Project) : SettingsEditor<CobaltRunConfiguration>() {
