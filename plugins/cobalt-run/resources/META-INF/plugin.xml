@@ -4,7 +4,8 @@
   <category>Build Tools</category>
   <description><![CDATA[
     Runs Go, Rust, Erlang, Node.js, Vite, Next.js, NestJS, Vue, Svelte, OCaml, C/C++, Python, shell script and Makefile projects.
-    Cobalt Run finds what can run in each workspace folder and runs it in a terminal view, with no run configuration.
+    The Cobalt Run panel finds what can run in each workspace folder and runs it in a terminal view, with no run configuration.
+    Run configurations, gutter icons on main functions and tests, and the toolbar Run button use the same runner.
   ]]></description>
   <vendor>Cobalt</vendor>
 
@@ -29,6 +30,11 @@
 
   <extensions defaultExtensionNs="com.intellij">
     <errorHandler implementation="dev.cobalt.customization.CobaltErrorReportSubmitter"/>
+    <configurationType implementation="dev.cobalt.run.CobaltRunConfigurationType"/>
+    <runConfigurationProducer implementation="dev.cobalt.run.CobaltRunConfigurationProducer"/>
+    <postStartupActivity implementation="dev.cobalt.run.CobaltRunStartupActivity"/>
+    <runLineMarkerContributor language="Go" implementationClass="dev.cobalt.run.CobaltRunLineMarkerContributor"/>
+    <runLineMarkerContributor language="Rust" implementationClass="dev.cobalt.run.CobaltRunLineMarkerContributor"/>
     <toolWindow id="Cobalt Run"
                 anchor="bottom"
                 icon="AllIcons.Actions.Execute"

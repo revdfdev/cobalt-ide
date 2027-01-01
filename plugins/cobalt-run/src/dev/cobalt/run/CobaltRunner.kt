@@ -1,12 +1,8 @@
 package dev.cobalt.run
 
 import com.intellij.execution.ExecutionException
-import com.intellij.execution.configurations.GeneralCommandLine
-import com.intellij.execution.configurations.PtyCommandLine
-import com.intellij.execution.process.KillableProcessHandler
 import com.intellij.execution.process.NopProcessHandler
 import com.intellij.execution.process.ProcessHandler
-import com.intellij.execution.process.ProcessTerminatedListener
 import com.intellij.execution.ui.ConsoleViewContentType
 import com.intellij.icons.AllIcons
 import com.intellij.openapi.actionSystem.ActionManager
@@ -26,17 +22,13 @@ import com.intellij.ui.content.Content
 import com.intellij.ui.content.ContentFactory
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import com.intellij.util.execution.ParametersListUtil
-import com.intellij.util.io.BaseOutputReader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.awt.BorderLayout
-import java.nio.charset.StandardCharsets
-import java.nio.file.Path
 import javax.swing.JPanel
 
 internal const val TOOL_WINDOW_ID = "Cobalt Run"
-private const val TERMINAL_COLUMNS = 120
 
 /** One command as the user runs it: the target, the extra arguments and the environment from the Run panel. */
 internal data class RunRequest(
@@ -109,7 +101,7 @@ private class RunSession(private val project: Project, private val request: RunR
     panel.repaint()
 
     val binary = request.target.action.binary
-    val binaryPath = CobaltProjectDetector.findBinary(binary)
+    val binaryPath = CobaltProcesses.resolveBinary(binary)
     if (binaryPath == null) {
       showError(newConsole, CobaltRunBundle.message("run.error.tool.missing", binary, request.target.action.installHint))
       return
@@ -117,7 +109,9 @@ private class RunSession(private val project: Project, private val request: RunR
     newConsole.print("> ${ParametersListUtil.join(request.command)}\n", ConsoleViewContentType.SYSTEM_OUTPUT)
     project.service<CobaltRunScope>().scope.launch {
       val handler = try {
-        withContext(Dispatchers.IO) { createProcessHandler(binaryPath) }
+        withContext(Dispatchers.IO) {
+          CobaltProcesses.start(binaryPath, request.command.drop(1), request.target.directory, request.environment, request.passParentEnvironment)
+        }
       }
       catch (e: ExecutionException) {
         withContext(Dispatchers.EDT) {
@@ -153,26 +147,6 @@ private class RunSession(private val project: Project, private val request: RunR
   @RequiresEdt
   fun stop() {
     processHandler?.destroyProcess()
-  }
-
-  private fun createProcessHandler(binaryPath: String): ProcessHandler {
-    val commandLine = PtyCommandLine()
-      .withConsoleMode(false)
-      .withInitialColumns(TERMINAL_COLUMNS)
-      .withExePath(binaryPath)
-      .withParameters(request.command.drop(1))
-      .withWorkingDirectory(Path.of(request.target.directory))
-      .withCharset(StandardCharsets.UTF_8)
-      .withEnvironment(request.environment)
-      .withParentEnvironmentType(
-        if (request.passParentEnvironment) GeneralCommandLine.ParentEnvironmentType.CONSOLE
-        else GeneralCommandLine.ParentEnvironmentType.NONE
-      )
-    val handler = object : KillableProcessHandler(commandLine) {
-      override fun readerOptions(): BaseOutputReader.Options = BaseOutputReader.Options.forTerminalPtyProcess()
-    }
-    ProcessTerminatedListener.attach(handler)
-    return handler
   }
 
   private inner class RerunAction : DumbAwareAction(CobaltRunBundle.message("run.action.rerun"), null, AllIcons.Actions.Restart) {
