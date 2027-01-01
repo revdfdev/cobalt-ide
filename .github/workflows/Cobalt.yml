@@ -169,3 +169,43 @@ jobs:
               --title "Cobalt IDE ${VERSION}" \
               --notes "$NOTES"
           fi
+
+  updates:
+    needs: release
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
+    # Two tag builds must not change updates.xml at the same time.
+    concurrency:
+      group: update-channel
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Download the Linux and Windows builds
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: update-artifacts
+          pattern: '{linux.tar.gz,windows.exe}-unsigned'
+          merge-multiple: true
+      - name: Build the updater
+        shell: bash
+        # language=bash
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          cd updater
+          ./gradlew --no-daemon fatJar
+      - name: Publish the update
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        # language=bash
+        run: |
+          # The two builds of each system take about 10 GB when they are unpacked. /mnt has more free space than /.
+          sudo mkdir -p /mnt/cobalt-update
+          sudo chown "$(id -u):$(id -g)" /mnt/cobalt-update
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          .github/scripts/publish-update.sh "$TAG" "$(sh .github/scripts/build-number.sh)" update-artifacts updater/build/libs/updater-full.jar /mnt/cobalt-update
