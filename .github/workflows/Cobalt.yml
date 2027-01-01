@@ -17,6 +17,10 @@ on:
         description: 'Build the macOS aarch64 .sit and .dmg'
         type: boolean
         default: false
+      bazel_cache:
+        description: 'Keep the Bazel disk cache between runs. A later run then compiles only the changed modules.'
+        type: boolean
+        default: false
       system_properties:
         description: 'Optional JVM system properties passed to CobaltInstallersBuildTarget. They come after the target system and architecture, so they can replace them.'
         type: string
@@ -44,6 +48,7 @@ jobs:
           product: cobalt
           system_properties: -Dintellij.build.target.os=linux -Dintellij.build.target.arch=x64 ${{ inputs.system_properties }}
           android_ref: ${{ inputs.android_ref || '83c9f01c7a01d6d78da135bd5f76db43db83d75a' }}
+          bazel_cache: ${{ inputs.bazel_cache || false }}
       - name: upload-linux-x64
         uses: ./.github/actions/upload_ide
         with:
@@ -61,6 +66,7 @@ jobs:
           product: cobalt
           system_properties: -Dintellij.build.target.os=windows -Dintellij.build.target.arch=x64 ${{ inputs.system_properties }}
           android_ref: ${{ inputs.android_ref || '83c9f01c7a01d6d78da135bd5f76db43db83d75a' }}
+          bazel_cache: ${{ inputs.bazel_cache || false }}
       - name: upload-windows-x64
         uses: ./.github/actions/upload_ide
         with:
@@ -78,6 +84,7 @@ jobs:
           product: cobalt
           system_properties: -Dintellij.build.target.os=mac -Dintellij.build.target.arch=aarch64 ${{ inputs.system_properties }}
           android_ref: ${{ inputs.android_ref || '83c9f01c7a01d6d78da135bd5f76db43db83d75a' }}
+          bazel_cache: ${{ inputs.bazel_cache || false }}
       - name: upload-mac-aarch64
         uses: ./.github/actions/upload_ide
         with:

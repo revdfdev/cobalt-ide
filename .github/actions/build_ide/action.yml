@@ -15,6 +15,10 @@ inputs:
     default: ''
     description: 'optional git ref for JetBrains/android checkout (defaults to github.ref)'
     required: false
+  bazel_cache:
+    default: 'false'
+    description: 'true keeps the Bazel disk cache between runs in the GitHub Actions cache'
+    required: false
 runs:
   using: composite
   steps:
@@ -70,6 +74,13 @@ runs:
         repository: JetBrains/android
         path: android
         ref: ${{inputs.android_ref || github.ref}}
+    - name: Restore the Bazel disk cache
+      if: ${{ inputs.bazel_cache == 'true' }}
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/bazel-disk-cache
+        key: bazel-disk-cache-${{ inputs.product }}-${{ github.sha }}
+        restore-keys: bazel-disk-cache-${{ inputs.product }}-
     - name: Build environment
       shell: bash
       # language=bash
@@ -84,6 +95,9 @@ runs:
         common --jobs=4
         common --worker_max_multiplex_instances=JvmCompile=3
         RC
+        if [ "${{ inputs.bazel_cache }}" == true ]; then
+          echo 'common --disk_cache=/home/ide_builder/bazel-disk-cache' >> .bazelrc-user.bazelrc
+        fi
         free -h
     - name: Build
       shell: bash
@@ -94,4 +108,25 @@ runs:
       run: |
         # SYSTEM_PROPERTIES holds several arguments, so it is split on spaces. `set -f` stops glob expansion.
         set -f
-        docker run --rm --user "$(id -u)" --volume "${PWD}:/community" "$PRODUCT" $SYSTEM_PROPERTIES
+        cache_volume=()
+        if [ "${{ inputs.bazel_cache }}" == true ]; then
+          mkdir -p "$RUNNER_TEMP/bazel-disk-cache"
+          cache_volume=(--volume "$RUNNER_TEMP/bazel-disk-cache:/home/ide_builder/bazel-disk-cache")
+        fi
+        docker run --rm --user "$(id -u)" --volume "${PWD}:/community" "${cache_volume[@]}" "$PRODUCT" $SYSTEM_PROPERTIES
+    - name: Check the size of the Bazel disk cache
+      id: bazel_cache_size
+      if: ${{ always() && inputs.bazel_cache == 'true' }}
+      shell: bash
+      # language=bash
+      run: |
+        # The GitHub Actions cache holds at most 10 GB for each repository.
+        size_kb=$(du -sk "$RUNNER_TEMP/bazel-disk-cache" | cut -f1)
+        echo "Bazel disk cache: $((size_kb / 1024)) MB"
+        if [ "$size_kb" -le $((9 * 1024 * 1024)) ]; then echo "save=true" >> "$GITHUB_OUTPUT"; else echo "::warning::The Bazel disk cache is larger than 9 GB. It is not saved."; fi
+    - name: Save the Bazel disk cache
+      if: ${{ always() && steps.bazel_cache_size.outputs.save == 'true' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/bazel-disk-cache
+        key: bazel-disk-cache-${{ inputs.product }}-${{ github.sha }}
