@@ -28,6 +28,7 @@ jvm_library(
         "//platform/core-api:core",
         "//platform/core-impl",
         "//platform/core-ui",
+        "//platform/xdebugger-api:debugger",
         "//platform/execution",
         "//platform/execution-impl",
         "//platform/platform-api:ide",

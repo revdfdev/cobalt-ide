@@ -19,6 +19,7 @@ import com.intellij.openapi.roots.ModuleRootListener
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.ui.popup.JBPopupFactory
+import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
@@ -41,6 +42,7 @@ import dev.cobalt.run.launch.LaunchConfiguration
 import dev.cobalt.run.launch.LaunchFile
 import dev.cobalt.run.launch.LaunchJson
 import dev.cobalt.run.launch.LaunchStarter
+import dev.cobalt.run.launch.LaunchTemplates
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -57,12 +59,6 @@ import javax.swing.Icon
 import javax.swing.JButton
 import javax.swing.JList
 import javax.swing.JPanel
-
-private const val LAUNCH_JSON_TEMPLATE = """{
-  "version": "0.2.0",
-  "configurations": []
-}
-"""
 
 class CobaltRunToolWindowFactory : ToolWindowFactory, DumbAware {
   override fun init(toolWindow: ToolWindow) {
@@ -93,6 +89,7 @@ private class RunAndDebugView(private val project: Project) : JPanel(BorderLayou
   private val launchBar = JPanel(FlowLayout(FlowLayout.LEFT, 4, 0))
   private val errorPanel = JPanel().apply { layout = BoxLayout(this, BoxLayout.Y_AXIS) }
   private val welcome: JPanel
+  private val breakpoints = BreakpointsSection(project)
   private var launchFiles: List<LaunchFile> = emptyList()
   private var multipleFolders = false
   private var search: Deferred<List<RunTarget>>? = null
@@ -109,7 +106,7 @@ private class RunAndDebugView(private val project: Project) : JPanel(BorderLayou
         text(CobaltRunBundle.message("run.debug.open.file"), action = link { openFile() }).align(AlignX.FILL)
       }
       row {
-        runAndDebugButton = button(CobaltRunBundle.message("run.debug.button")) { showAutomaticConfigurations() }
+        runAndDebugButton = button(CobaltRunBundle.message("run.debug.button")) { runAndDebugCurrentFile() }
           .align(AlignX.FILL).component
       }
       row {
@@ -127,6 +124,8 @@ private class RunAndDebugView(private val project: Project) : JPanel(BorderLayou
     }
     add(top, BorderLayout.NORTH)
     add(JBScrollPane(welcome).apply { border = JBUI.Borders.empty() }, BorderLayout.CENTER)
+    add(JBScrollPane(breakpoints).apply { border = JBUI.Borders.customLineTop(JBUI.CurrentTheme.ToolWindow.borderColor()) }, BorderLayout.SOUTH)
+    Disposer.register(this, breakpoints)
     showLaunchFiles(emptyList())
   }
 
@@ -147,6 +146,7 @@ private class RunAndDebugView(private val project: Project) : JPanel(BorderLayou
       }
     })
     refresh()
+    breakpoints.start()
   }
 
   override fun dispose() {
@@ -223,6 +223,22 @@ private class RunAndDebugView(private val project: Project) : JPanel(BorderLayou
     FileEditorManager.getInstance(project).openFile(file, true)
   }
 
+  /**
+   * Debugs the file open in the editor, as VS Code's Run and Debug button does.
+   * With no file that Cobalt can debug, it lists the automatic configurations.
+   */
+  @RequiresEdt
+  private fun runAndDebugCurrentFile() {
+    val file = FileEditorManager.getInstance(project).selectedFiles.firstOrNull()?.takeIf { it.isInLocalFileSystem }
+    val folder = file?.let { current -> CobaltWorkspaceFolders.topLevel(project).firstOrNull { current.path.startsWith("$it/") } }
+    val launch = if (file != null && folder != null) LaunchTemplates.forFile(file, folder) else null
+    if (launch == null) {
+      showAutomaticConfigurations()
+      return
+    }
+    LaunchStarter.start(project, launch, debug = true)
+  }
+
   /** Lists the automatic configurations under the Run and Debug button. A choice runs it in the Run tool window. */
   @RequiresEdt
   private fun showAutomaticConfigurations() {
@@ -247,18 +263,30 @@ private class RunAndDebugView(private val project: Project) : JPanel(BorderLayou
     }
   }
 
-  /** Opens `.vscode/launch.json` of the first workspace folder. When the file does not exist, it writes the empty file of VS Code first. */
+  /**
+   * Opens `.vscode/launch.json` of the first workspace folder.
+   * When the file does not exist, it writes one configuration for each target that Cobalt can debug, in the format of VS Code.
+   */
   @RequiresEdt
   private fun createLaunchJson() {
     val folder = firstFolder()
-    if (folder == null) {
+    val pending = search
+    if (folder == null || pending == null) {
       Messages.showInfoMessage(project, CobaltRunBundle.message("run.debug.no.folders"), CobaltRunBundle.message("run.debug.title"))
       return
     }
+    project.service<CobaltRunScope>().scope.launch {
+      val text = LaunchTemplates.launchJson(folder.path, pending.await())
+      withContext(Dispatchers.EDT) { writeLaunchJson(folder, text) }
+    }
+  }
+
+  @RequiresEdt
+  private fun writeLaunchJson(folder: VirtualFile, text: String) {
     val file = try {
       WriteAction.compute<VirtualFile, IOException> {
         val vscode = folder.findChild(".vscode") ?: folder.createChildDirectory(this, ".vscode")
-        vscode.findChild("launch.json") ?: vscode.createChildData(this, "launch.json").also { VfsUtil.saveText(it, LAUNCH_JSON_TEMPLATE) }
+        vscode.findChild("launch.json") ?: vscode.createChildData(this, "launch.json").also { VfsUtil.saveText(it, text) }
       }
     }
     catch (e: IOException) {
