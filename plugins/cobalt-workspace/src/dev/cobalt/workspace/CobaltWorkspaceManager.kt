@@ -10,6 +10,7 @@ import com.intellij.openapi.module.Module
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ModuleRootManager
+import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
@@ -48,14 +49,14 @@ object CobaltWorkspaceManager {
     return result
   }
 
-  /** `true` only for a folder that [addFolder] attached. The folders of the project itself must stay. */
-  fun isAddedFolder(project: Project, file: VirtualFile): Boolean {
-    if (!file.isDirectory) return false
-    val target = normalizePath(file.path)
-    return ModuleManager.getInstance(project).modules.any { module ->
-      isWorkspaceModule(project, module) && ModuleRootManager.getInstance(module).contentRoots.any { normalizePath(it.path) == target }
-    }
+  /** The content roots that no other content root contains. The Explorer shows each of them as a workspace folder. */
+  fun topLevelFolders(project: Project): List<VirtualFile> {
+    val roots = ProjectRootManager.getInstance(project).contentRoots
+    return roots.filter { root -> roots.none { other -> VfsUtilCore.isAncestor(other, root, true) } }
   }
+
+  fun isWorkspaceFolder(project: Project, file: VirtualFile): Boolean =
+    file.isDirectory && file in topLevelFolders(project)
 
   /** Attaches [dir] as a new module. Returns `null` when [dir] is not a directory or is already a folder of the project. */
   @RequiresEdt
@@ -66,6 +67,16 @@ object CobaltWorkspaceManager {
       ModuleRootManager.getInstance(module).contentRoots.any { normalizePath(it.path) == target }
     }
     if (alreadyAttached) return null
+
+    emptyProjectModule(project, target)?.let { module ->
+      WriteAction.run<RuntimeException> {
+        val rootModel = ModuleRootManager.getInstance(module).modifiableModel
+        rootModel.addContentEntry(dir)
+        rootModel.commit()
+      }
+      rememberDir(dir.parent ?: dir)
+      return module
+    }
 
     val moduleName = uniqueModuleName(project, dir.name)
     val moduleFilePath = workspaceDir(project).resolve("$moduleName.iml")
@@ -88,33 +99,30 @@ object CobaltWorkspaceManager {
     return module
   }
 
+  /**
+   * Removes [dir] and each content root inside it from the workspace. The files on disk stay.
+   * A module that [addFolder] made goes away with its last folder. Any other module stays with no folder, so `.idea` keeps its settings.
+   */
+  @RequiresEdt
   fun removeFolder(project: Project, dir: VirtualFile): Boolean {
-    val target = normalizePath(dir.path)
-    val matches = mutableListOf<Pair<Module, String>>()
-    for (module in ModuleManager.getInstance(project).modules) {
-      if (!isWorkspaceModule(project, module)) continue
-      for (entry in ModuleRootManager.getInstance(module).contentEntries) {
-        val entryFile = entry.file ?: continue
-        if (normalizePath(entryFile.path) == target) {
-          matches.add(module to entry.url)
-        }
-      }
+    val modules = ModuleManager.getInstance(project).modules.filter { module ->
+      ModuleRootManager.getInstance(module).contentEntries.any { VfsUtilCore.isEqualOrAncestor(dir.url, it.url) }
     }
-    if (matches.isEmpty()) return false
+    if (modules.isEmpty()) return false
 
     val moduleFiles = mutableListOf<Path>()
     WriteAction.run<RuntimeException> {
       val modulesToDispose = mutableListOf<Module>()
-      for ((module, url) in matches) {
+      for (module in modules) {
         val rootModel = ModuleRootManager.getInstance(module).modifiableModel
         for (entry in rootModel.contentEntries) {
-          if (entry.url == url) {
+          if (VfsUtilCore.isEqualOrAncestor(dir.url, entry.url)) {
             rootModel.removeContentEntry(entry)
           }
         }
         val empty = rootModel.contentEntries.isEmpty()
         rootModel.commit()
-        if (empty) {
+        if (empty && isWorkspaceModule(project, module)) {
           modulesToDispose.add(module)
         }
       }
@@ -176,6 +184,16 @@ object CobaltWorkspaceManager {
   private fun workspaceDir(project: Project): Path =
     project.basePath?.let { Path.of(it, ".idea", "cobalt-workspace") }
     ?: PathManager.getSystemDir().resolve("cobalt-workspace").resolve(project.locationHash)
+
+  /** The module of the project folder after [removeFolder] removed that folder: its file is in `.idea`, and it has no folder. */
+  private fun emptyProjectModule(project: Project, target: String): Module? {
+    val basePath = project.basePath ?: return null
+    if (normalizePath(basePath) != target) return null
+    val dotIdea = Path.of(normalizePath(basePath), Project.DIRECTORY_STORE_FOLDER)
+    return ModuleManager.getInstance(project).modules.find { module ->
+      Path.of(normalizePath(module.moduleFilePath)).parent == dotIdea && ModuleRootManager.getInstance(module).contentEntries.isEmpty()
+    }
+  }
 
   private fun isWorkspaceModule(project: Project, module: Module): Boolean =
     Path.of(normalizePath(module.moduleFilePath)).startsWith(normalizePath(workspaceDir(project).toString()))

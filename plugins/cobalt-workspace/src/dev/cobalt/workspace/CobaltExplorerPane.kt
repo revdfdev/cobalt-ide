@@ -10,17 +10,23 @@ import com.intellij.ide.projectView.ViewSettings
 import com.intellij.ide.projectView.impl.ProjectAbstractTreeStructureBase
 import com.intellij.ide.projectView.impl.ProjectTreeStructure
 import com.intellij.ide.projectView.impl.ProjectViewPane
+import com.intellij.ide.projectView.impl.ProjectViewTree
 import com.intellij.ide.projectView.impl.nodes.ProjectViewProjectNode
 import com.intellij.ide.projectView.impl.nodes.PsiDirectoryNode
 import com.intellij.ide.util.treeView.AbstractTreeNode
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.DefaultActionGroup
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.roots.ProjectRootManager
-import com.intellij.openapi.vfs.VfsUtilCore
+import com.intellij.openapi.roots.ModuleRootEvent
+import com.intellij.openapi.roots.ModuleRootListener
 import com.intellij.psi.PsiManager
+import com.intellij.ui.SimpleTextAttributes
+import com.intellij.util.concurrency.annotations.RequiresEdt
 import javax.swing.Icon
+import javax.swing.tree.DefaultTreeModel
 
 /** The action ids of the Explorer title bar, as in VS Code: new file, new folder, add a folder, refresh. */
 private val TOOLBAR_ACTION_IDS = listOf("NewFile", "NewDir", "Cobalt.AddFolderToWorkspace", "Synchronize")
@@ -48,6 +54,29 @@ internal class CobaltExplorerPane(project: Project) : ProjectViewPane(project) {
 
   override fun createStructure(): ProjectAbstractTreeStructureBase = ExplorerTreeStructure(myProject)
 
+  override fun createTree(treeModel: DefaultTreeModel): ProjectViewTree {
+    val tree = super.createTree(treeModel)
+    updateEmptyText(tree)
+    myProject.messageBus.connect(this).subscribe(ModuleRootListener.TOPIC, object : ModuleRootListener {
+      override fun rootsChanged(event: ModuleRootEvent) {
+        ApplicationManager.getApplication().invokeLater({ updateEmptyText(tree) }, ModalityState.any(), myProject.disposed)
+      }
+    })
+    return tree
+  }
+
+  /** The tree is also empty for a moment while it loads. So the text shows only when the workspace has no folder. */
+  @RequiresEdt
+  private fun updateEmptyText(tree: ProjectViewTree) {
+    val emptyText = tree.emptyText
+    emptyText.clear()
+    if (myProject.isDisposed || CobaltWorkspaceManager.topLevelFolders(myProject).isNotEmpty()) return
+    emptyText.appendLine(CobaltWorkspaceBundle.message("explorer.empty"))
+    emptyText.appendLine(CobaltWorkspaceBundle.message("explorer.empty.add"), SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) {
+      chooseAndAddFolder(myProject)
+    }
+  }
+
   override fun supportsFlattenModules(): Boolean = false
 
   override fun supportsShowScratchesAndConsoles(): Boolean = false
@@ -72,15 +101,13 @@ private class ExplorerTreeStructure(project: Project) : ProjectTreeStructure(pro
   override fun isUseFileNestingRules(): Boolean = ProjectView.getInstance(myProject).isUseFileNestingRules(CobaltExplorerPane.ID)
 }
 
-/** Shows each top-level content root of the project as a folder. A root inside another root stays inside it. */
+/** Shows each workspace folder as a root. A content root inside another root stays inside it. */
 private class ExplorerRootNode(project: Project, settings: ViewSettings) : ProjectViewProjectNode(project, settings) {
   override fun getChildren(): Collection<AbstractTreeNode<*>> {
     val currentProject = project ?: return emptyList()
     if (currentProject.isDisposed || currentProject.isDefault) return emptyList()
-    val roots = ProjectRootManager.getInstance(currentProject).contentRoots
     val psiManager = PsiManager.getInstance(currentProject)
-    return roots
-      .filter { root -> roots.none { other -> VfsUtilCore.isAncestor(other, root, true) } }
+    return CobaltWorkspaceManager.topLevelFolders(currentProject)
       .mapNotNull { root -> psiManager.findDirectory(root)?.let { PsiDirectoryNode(currentProject, it, settings) } }
   }
 }

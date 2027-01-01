@@ -14,12 +14,13 @@ import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory
 import com.intellij.openapi.fileChooser.FileChooserFactory
 import com.intellij.openapi.fileChooser.FileSaverDescriptor
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.project.guessProjectDir
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.platform.ide.CoreUiCoroutineScopeHolder
+import com.intellij.util.concurrency.annotations.RequiresEdt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
@@ -32,20 +33,36 @@ class AddFolderToWorkspaceAction : AnAction() {
   }
 
   override fun actionPerformed(e: AnActionEvent) {
-    val project = e.project ?: return
-    val descriptor = FileChooserDescriptorFactory.createSingleFolderDescriptor().apply {
-      title = CobaltWorkspaceBundle.message("workspace.chooser.add.title")
-    }
-    val chosen = FileChooser.chooseFile(descriptor, project, CobaltWorkspaceManager.lastDir()) ?: return
-    if (CobaltWorkspaceManager.addFolder(project, chosen) != null) {
-      CobaltWorkspaceManager.notify(project, CobaltWorkspaceBundle.message("workspace.added", chosen.name))
-    } else {
-      CobaltWorkspaceManager.notify(
-        project,
-        CobaltWorkspaceBundle.message("workspace.already.attached", chosen.name),
-        NotificationType.WARNING,
-      )
-    }
+    chooseAndAddFolder(e.project ?: return)
+  }
+}
+
+/** Asks for a folder and adds it to the workspace of [project]. */
+@RequiresEdt
+internal fun chooseAndAddFolder(project: Project) {
+  val descriptor = FileChooserDescriptorFactory.createSingleFolderDescriptor().apply {
+    title = CobaltWorkspaceBundle.message("workspace.chooser.add.title")
+  }
+  val chosen = FileChooser.chooseFile(descriptor, project, CobaltWorkspaceManager.lastDir()) ?: return
+  val module = try {
+    CobaltWorkspaceManager.addFolder(project, chosen)
+  }
+  catch (e: IOException) {
+    CobaltWorkspaceManager.notify(
+      project,
+      CobaltWorkspaceBundle.message("workspace.add.failed", chosen.name, e.message ?: e.javaClass.simpleName),
+      NotificationType.ERROR,
+    )
+    return
+  }
+  if (module != null) {
+    CobaltWorkspaceManager.notify(project, CobaltWorkspaceBundle.message("workspace.added", chosen.name))
+  } else {
+    CobaltWorkspaceManager.notify(
+      project,
+      CobaltWorkspaceBundle.message("workspace.already.attached", chosen.name),
+      NotificationType.WARNING,
+    )
   }
 }
 
@@ -55,19 +72,7 @@ class RemoveFolderFromWorkspaceAction : AnAction() {
   override fun update(e: AnActionEvent) {
     val project = e.project
     val file = e.getData(CommonDataKeys.VIRTUAL_FILE)
-    val presentation = e.presentation
-    presentation.text = templatePresentation.text
-    when {
-      project == null || file == null -> presentation.isEnabledAndVisible = false
-      CobaltWorkspaceManager.isAddedFolder(project, file) -> presentation.isEnabledAndVisible = true
-      // The main folder holds the .idea folder of the project, so it stays in the workspace.
-      file == project.guessProjectDir() -> {
-        presentation.isVisible = true
-        presentation.isEnabled = false
-        presentation.text = CobaltWorkspaceBundle.message("workspace.remove.main.folder")
-      }
-      else -> presentation.isEnabledAndVisible = false
-    }
+    e.presentation.isEnabledAndVisible = project != null && file != null && CobaltWorkspaceManager.isWorkspaceFolder(project, file)
   }
 
   override fun actionPerformed(e: AnActionEvent) {
