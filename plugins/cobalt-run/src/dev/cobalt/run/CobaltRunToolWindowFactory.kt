@@ -1,115 +1,98 @@
 package dev.cobalt.run
 
-import com.intellij.execution.configuration.EnvironmentVariablesTextFieldWithBrowseButton
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.ModalityState
+import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.components.service
+import com.intellij.openapi.fileChooser.FileChooser
+import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory
+import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ModuleRootEvent
 import com.intellij.openapi.roots.ModuleRootListener
+import com.intellij.openapi.ui.Messages
+import com.intellij.openapi.ui.popup.JBPopupFactory
+import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VfsUtil
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.wm.ToolWindow
 import com.intellij.openapi.wm.ToolWindowFactory
 import com.intellij.ui.ColoredListCellRenderer
-import com.intellij.ui.DoubleClickListener
-import com.intellij.ui.JBColor
 import com.intellij.ui.SimpleTextAttributes
-import com.intellij.ui.components.JBLabel
-import com.intellij.ui.components.JBList
-import com.intellij.ui.components.JBPanel
 import com.intellij.ui.components.JBScrollPane
-import com.intellij.ui.components.JBTextField
 import com.intellij.ui.content.ContentFactory
+import com.intellij.ui.dsl.builder.AlignX
+import com.intellij.ui.dsl.builder.HyperlinkEventAction
+import com.intellij.ui.dsl.builder.panel
 import com.intellij.util.concurrency.annotations.RequiresEdt
-import com.intellij.util.execution.ParametersListUtil
 import com.intellij.util.ui.JBUI
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.awt.BorderLayout
-import java.awt.FlowLayout
-import java.awt.GridBagConstraints
-import java.awt.GridBagLayout
-import java.awt.event.KeyAdapter
-import java.awt.event.KeyEvent
-import java.awt.event.MouseEvent
-import javax.swing.DefaultListModel
+import java.io.IOException
+import java.nio.file.Path
 import javax.swing.JButton
-import javax.swing.JComponent
 import javax.swing.JList
 import javax.swing.JPanel
-import javax.swing.JToggleButton
-import javax.swing.ListSelectionModel
+
+private const val LAUNCH_JSON_TEMPLATE = """{
+  "version": "0.2.0",
+  "configurations": []
+}
+"""
 
 class CobaltRunToolWindowFactory : ToolWindowFactory, DumbAware {
+  override fun init(toolWindow: ToolWindow) {
+    toolWindow.stripeTitle = CobaltRunBundle.message("run.debug.title")
+  }
+
   override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
-    val panel = CobaltRunPanel(project)
-    val content = ContentFactory.getInstance().createContent(panel, CobaltRunBundle.message("run.toolwindow.targets"), false).apply {
+    val view = RunAndDebugView(project)
+    val content = ContentFactory.getInstance().createContent(view, "", false).apply {
       isCloseable = false
-      setDisposer(panel)
+      setDisposer(view)
     }
     toolWindow.contentManager.addContent(content)
-    panel.start()
+    view.start()
   }
 }
 
-/** Lists what can run in the workspace. Run, a double-click or Enter starts the selected target in a tab of its own. */
-private class CobaltRunPanel(private val project: Project) : JBPanel<CobaltRunPanel>(BorderLayout()), Disposable {
-  private val targetModel = DefaultListModel<RunTarget>()
-  private val targetList = JBList(targetModel).apply {
-    selectionMode = ListSelectionModel.SINGLE_SELECTION
-    cellRenderer = TargetRenderer()
-  }
-  private val hintLabel = JBLabel().apply { foreground = JBColor.ORANGE.darker() }
-  private val extraArgsField = JBTextField("", 30)
-  private val environmentField = EnvironmentVariablesTextFieldWithBrowseButton()
-  private val runButton = JButton(CobaltRunBundle.message("run.toolwindow.run"))
-  private var refreshJob: Job? = null
+/**
+ * The Run and Debug view of the side bar, as in VS Code. With no `launch.json`, it shows how to start:
+ * open a file, the Run and Debug button, and a link that creates `launch.json`.
+ * The automatic configurations are the targets that Cobalt finds in the workspace folders.
+ */
+private class RunAndDebugView(private val project: Project) : JPanel(BorderLayout()), Disposable {
+  private lateinit var runAndDebugButton: JButton
+  private var search: Deferred<List<RunTarget>>? = null
 
   init {
-    border = JBUI.Borders.empty(6)
-
-    val advancedPanel = JPanel(GridBagLayout()).apply {
-      isVisible = false
-      addField(0, "run.toolwindow.args", extraArgsField)
-      addField(1, "run.toolwindow.env", environmentField)
-    }
-    val buttons = JBPanel<JBPanel<*>>(FlowLayout(FlowLayout.LEFT, 4, 0)).apply {
-      add(runButton)
-      add(JButton(CobaltRunBundle.message("run.toolwindow.refresh")).apply { addActionListener { refresh() } })
-      add(JToggleButton(CobaltRunBundle.message("run.toolwindow.advanced")).apply {
-        addActionListener { advancedPanel.isVisible = isSelected }
-      })
-    }
-
-    add(JBScrollPane(targetList), BorderLayout.CENTER)
-    add(JBPanel<JBPanel<*>>(BorderLayout(0, 4)).apply {
-      add(advancedPanel, BorderLayout.NORTH)
-      add(buttons, BorderLayout.CENTER)
-      add(hintLabel, BorderLayout.SOUTH)
-    }, BorderLayout.SOUTH)
-
-    targetList.addListSelectionListener { updateHint() }
-    targetList.addKeyListener(object : KeyAdapter() {
-      override fun keyPressed(e: KeyEvent) {
-        if (e.keyCode == KeyEvent.VK_ENTER) runSelected()
+    val welcome = panel {
+      row {
+        text(CobaltRunBundle.message("run.debug.open.file"), action = link { openFile() }).align(AlignX.FILL)
       }
-    })
-    object : DoubleClickListener() {
-      override fun onDoubleClick(event: MouseEvent): Boolean {
-        runSelected()
-        return true
+      row {
+        runAndDebugButton = button(CobaltRunBundle.message("run.debug.button")) { showAutomaticConfigurations() }
+          .align(AlignX.FILL).component
       }
-    }.installOn(targetList)
-    runButton.addActionListener { runSelected() }
-    updateHint()
+      row {
+        text(CobaltRunBundle.message("run.debug.create.launch.json"), action = link { createLaunchJson() }).align(AlignX.FILL)
+      }
+      row {
+        text(CobaltRunBundle.message("run.debug.show.automatic"), action = link { showAutomaticConfigurations() }).align(AlignX.FILL)
+      }
+    }.apply { border = JBUI.Borders.empty(8, 12) }
+    add(JBScrollPane(welcome).apply { border = JBUI.Borders.empty() }, BorderLayout.CENTER)
   }
 
-  /** Starts the first search and follows the changes of the workspace folders. Call it after the panel has its disposer. */
+  /** Starts the first search and follows the changes of the workspace folders. Call it after the view has its disposer. */
   @RequiresEdt
   fun start() {
     project.messageBus.connect(this).subscribe(ModuleRootListener.TOPIC, object : ModuleRootListener {
@@ -121,76 +104,82 @@ private class CobaltRunPanel(private val project: Project) : JBPanel<CobaltRunPa
   }
 
   override fun dispose() {
-    refreshJob?.cancel()
-  }
-
-  private fun JPanel.addField(row: Int, labelKey: String, field: JComponent) {
-    val label = JBLabel(CobaltRunBundle.message(labelKey)).apply { labelFor = field }
-    add(label, GridBagConstraints().apply {
-      gridx = 0; gridy = row; anchor = GridBagConstraints.WEST; insets = JBUI.insets(2, 0, 2, 8)
-    })
-    add(field, GridBagConstraints().apply {
-      gridx = 1; gridy = row; fill = GridBagConstraints.HORIZONTAL; weightx = 1.0; insets = JBUI.insets(2, 0)
-    })
+    search?.cancel()
   }
 
   /** The search reads the disk, so it runs off the EDT. A new search cancels the search before it. */
   @RequiresEdt
   private fun refresh() {
-    refreshJob?.cancel()
-    targetList.emptyText.text = CobaltRunBundle.message("run.toolwindow.searching")
-    refreshJob = project.service<CobaltRunScope>().scope.launch {
+    search?.cancel()
+    search = project.service<CobaltRunScope>().scope.async {
       val roots = readAction { CobaltProjectDetector.workspaceDirs(project) }
-      val targets = withContext(Dispatchers.IO) { CobaltProjectDetector.findTargets(roots) }
-      withContext(Dispatchers.EDT) { showTargets(roots.isEmpty(), targets) }
+      withContext(Dispatchers.IO) { CobaltProjectDetector.findTargets(roots) }
     }
   }
 
   @RequiresEdt
-  private fun showTargets(noFolders: Boolean, targets: List<RunTarget>) {
-    val previous = targetList.selectedValue
-    targetModel.clear()
-    targets.forEach(targetModel::addElement)
-    val emptyText = targetList.emptyText
-    emptyText.clear()
-    if (noFolders) {
-      emptyText.appendLine(CobaltRunBundle.message("run.toolwindow.no.folders"))
-    }
-    else {
-      emptyText.appendLine(CobaltRunBundle.message("run.toolwindow.nothing.to.run"))
-      emptyText.appendLine(CobaltRunBundle.message("run.toolwindow.nothing.to.run.details"), SimpleTextAttributes.GRAYED_ATTRIBUTES, null)
-    }
-    val index = targets.indexOf(previous).takeIf { it >= 0 } ?: 0
-    if (targets.isNotEmpty()) targetList.selectedIndex = index
-    updateHint()
+  private fun openFile() {
+    val descriptor = FileChooserDescriptorFactory.createSingleFileDescriptor()
+    val file = FileChooser.chooseFile(descriptor, project, firstFolder()) ?: return
+    FileEditorManager.getInstance(project).openFile(file, true)
   }
 
-  private fun updateHint() {
-    val target = targetList.selectedValue
-    runButton.isEnabled = target != null
-    hintLabel.text = when {
-      target == null -> ""
-      CobaltProjectDetector.findBinary(target.action.binary) == null ->
-        CobaltRunBundle.message("run.toolwindow.tool.missing", target.action.binary, target.action.installHint)
-      else -> ""
+  /** Lists the automatic configurations under the Run and Debug button. A choice runs it in the Run tool window. */
+  @RequiresEdt
+  private fun showAutomaticConfigurations() {
+    val pending = search ?: return
+    project.service<CobaltRunScope>().scope.launch {
+      val targets = pending.await()
+      withContext(Dispatchers.EDT) {
+        if (!runAndDebugButton.isShowing) return@withContext
+        if (targets.isEmpty()) {
+          val key = if (firstFolder() == null) "run.debug.no.folders" else "run.debug.nothing.to.run"
+          JBPopupFactory.getInstance().createMessage(CobaltRunBundle.message(key)).showUnderneathOf(runAndDebugButton)
+          return@withContext
+        }
+        JBPopupFactory.getInstance().createPopupChooserBuilder(targets)
+          .setTitle(CobaltRunBundle.message("run.debug.automatic.title"))
+          .setRenderer(TargetRenderer())
+          .setNamerForFiltering { "${it.action.label} ${it.displayDirectory}" }
+          .setItemChosenCallback { CobaltTargetRun.run(project, it) }
+          .createPopup()
+          .showUnderneathOf(runAndDebugButton)
+      }
     }
   }
 
-  private fun runSelected() {
-    val target = targetList.selectedValue ?: return
-    val request = RunRequest(
-      target = target,
-      extraArgs = ParametersListUtil.parse(extraArgsField.text.trim()),
-      environment = environmentField.envs,
-      passParentEnvironment = environmentField.isPassParentEnvs,
-    )
-    project.service<CobaltRunner>().run(request)
+  /** Opens `.vscode/launch.json` of the first workspace folder. When the file does not exist, it writes the empty file of VS Code first. */
+  @RequiresEdt
+  private fun createLaunchJson() {
+    val folder = firstFolder()
+    if (folder == null) {
+      Messages.showInfoMessage(project, CobaltRunBundle.message("run.debug.no.folders"), CobaltRunBundle.message("run.debug.title"))
+      return
+    }
+    val file = try {
+      WriteAction.compute<VirtualFile, IOException> {
+        val vscode = folder.findChild(".vscode") ?: folder.createChildDirectory(this, ".vscode")
+        vscode.findChild("launch.json") ?: vscode.createChildData(this, "launch.json").also { VfsUtil.saveText(it, LAUNCH_JSON_TEMPLATE) }
+      }
+    }
+    catch (e: IOException) {
+      Messages.showErrorDialog(project, CobaltRunBundle.message("run.debug.launch.json.failed", e.message ?: e.javaClass.simpleName),
+                               CobaltRunBundle.message("run.debug.title"))
+      return
+    }
+    FileEditorManager.getInstance(project).openFile(file, true)
   }
+
+  private fun firstFolder(): VirtualFile? =
+    CobaltProjectDetector.workspaceDirs(project).firstOrNull()?.let { LocalFileSystem.getInstance().findFileByNioFile(Path.of(it)) }
+
+  private fun link(action: () -> Unit): HyperlinkEventAction = HyperlinkEventAction { action() }
 }
 
 private class TargetRenderer : ColoredListCellRenderer<RunTarget>() {
   override fun customizeCellRenderer(list: JList<out RunTarget>, value: RunTarget?, index: Int, selected: Boolean, hasFocus: Boolean) {
     value ?: return
+    icon = LanguageKind.of(value.action)?.icon
     append(value.action.label)
     append("   ${value.displayDirectory}", SimpleTextAttributes.GRAYED_ATTRIBUTES)
     append("   ${value.action.commandLine}", SimpleTextAttributes.GRAYED_SMALL_ATTRIBUTES)
