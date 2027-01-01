@@ -94,6 +94,9 @@ open class CobaltProperties(private val communityHomeDir: Path) : IdeaCommunityP
       "-Dplatform.feedback=false",
       "-Dij.startup.error.handler.class=dev.cobalt.customization.CobaltStartupErrorHandler",
       "-Dij.startup.error.support.url=https://github.com/revdfdev/cobalt-ide/issues",
+      // The new welcome screen of IDEA opens a project on a folder of the config directory.
+      // Cobalt shows the classic welcome frame, and a project opens only when the user picks one.
+      "-Didea.force.disable.non.modal.welcome.screen=true",
     )
   }
 

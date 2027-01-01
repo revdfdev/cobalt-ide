@@ -154,7 +154,7 @@ object CobaltWorkspaceManager {
     return folders
   }
 
-  fun notify(project: Project, message: String, type: NotificationType = NotificationType.INFORMATION) {
+  fun notify(project: Project?, message: String, type: NotificationType = NotificationType.INFORMATION) {
     NotificationGroupManager.getInstance()
       .getNotificationGroup("Cobalt Workspace")
       ?.createNotification(CobaltWorkspaceBundle.message("workspace.notification.title"), message, type)

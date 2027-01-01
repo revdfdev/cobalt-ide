@@ -15,7 +15,6 @@ import com.intellij.openapi.fileChooser.FileChooserFactory
 import com.intellij.openapi.fileChooser.FileSaverDescriptor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.wm.ex.WelcomeScreenProjectProvider
 import com.intellij.platform.ide.CoreUiCoroutineScopeHolder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -101,15 +100,12 @@ class SaveWorkspaceAction : AnAction() {
   }
 }
 
+/** In a project window, the action attaches the folders of the workspace. On the welcome screen, it opens them as a project. */
 class OpenWorkspaceAction : AnAction() {
   override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.BGT
 
-  override fun update(e: AnActionEvent) {
-    e.presentation.isEnabledAndVisible = e.project != null
-  }
-
   override fun actionPerformed(e: AnActionEvent) {
-    val project = e.project ?: return
+    val project = e.project
     val descriptor = FileChooserDescriptorFactory.createSingleFileDescriptor("cobalt-workspace").apply {
       title = CobaltWorkspaceBundle.message("workspace.chooser.open.title")
     }
@@ -127,27 +123,27 @@ class OpenWorkspaceAction : AnAction() {
       return
     }
 
-    if (WelcomeScreenProjectProvider.isWelcomeScreenProject(project)) {
-      openFromWelcomePage(project, folders, chosen.name)
+    if (project == null) {
+      openAsProject(folders, chosen.name)
     }
     else {
       attachFolders(project, folders, chosen.name)
     }
   }
 
-  /** The welcome window has no project, so the first folder of the workspace becomes the project. */
-  private fun openFromWelcomePage(welcomeProject: Project, folders: List<WorkspaceFolder>, workspaceName: String) {
+  /** The welcome screen has no project, so the first folder of the workspace becomes the project. */
+  private fun openAsProject(folders: List<WorkspaceFolder>, workspaceName: String) {
     val projectFolder = folders.map { Path.of(it.path) }.find(Files::isDirectory)
     if (projectFolder == null) {
       CobaltWorkspaceManager.notify(
-        welcomeProject,
+        project = null,
         CobaltWorkspaceBundle.message("workspace.open.nothing", workspaceName),
         NotificationType.WARNING,
       )
       return
     }
     service<CoreUiCoroutineScopeHolder>().coroutineScope.launch {
-      val project = ProjectUtil.openOrImportAsync(projectFolder, OpenProjectTask { projectToClose = welcomeProject }) ?: return@launch
+      val project = ProjectUtil.openOrImportAsync(projectFolder, OpenProjectTask {}) ?: return@launch
       withContext(Dispatchers.EDT) {
         if (!project.isDisposed) attachFolders(project, folders.filter { Path.of(it.path) != projectFolder }, workspaceName)
       }
