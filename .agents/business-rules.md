@@ -21,10 +21,19 @@
 - Cobalt gets its own Python support. The PyCharm modules stay in the repository. The Python work starts after the one-week pause. (project owner, 2027-01-01; where: `python/`)
 - Cobalt keeps multi-folder workspaces. (project owner, 2027-01-01; where: `plugins/cobalt-workspace`)
 - When a project is open, opening a folder asks "This Window / New Window / Add to Workspace", as in GoLand. An added folder is removed from the workspace without a new window. (project owner, 2027-01-01; where: `CobaltFolderAttachProcessor.kt` and `plugin.xml` in `plugins/cobalt-workspace`)
-- Cobalt has both the VS Code explorer and the IntelliJ Project view. The user picks one on the first start and can switch at any time. (project owner, 2027-01-01; where: `CobaltExplorerPane.kt`, `CobaltLayout.kt` and the welcome window in `plugins/cobalt-workspace`)
+- Cobalt has only the IntelliJ Project view. The VS Code explorer goes. (project owner, 2027-01-02; replaces the rule of 2027-01-01 that kept both; where: `CobaltExplorerPane.kt`, `CobaltLayout.kt` and the welcome window in `plugins/cobalt-workspace`)
+- Attaching and removing a folder work exactly as in GoLand and PyCharm: the platform attach processors, and "Remove from Project View". (project owner, 2027-01-02; where: `CobaltFolderAttachProcessor.kt`, `CobaltWorkspaceManager.kt` and `plugin.xml` in `plugins/cobalt-workspace`)
 - Cobalt has two ways to run code, in both layouts. IntelliJ run configurations support every Cobalt language, with gutter icons, and Cobalt makes them for the user. Cobalt's "Run and Debug" view replaces the Cobalt Run panel. It copies the launch and debug workflow of VS Code, with `.vscode/launch.json`, and IntelliJ's debugger runs each session. Java, Kotlin, Gradle and Android keep their own IntelliJ run configurations. (project owner, 2027-01-01; where: `plugins/cobalt-run`)
 - Cobalt keeps `.idea` in the first folder, as IntelliJ does. Any folder can be removed from the workspace, the first one too, and a workspace can be empty. The `.idea` folder stays on disk. (project owner, 2027-01-01; where: `CobaltWorkspaceManager.kt` and `CobaltExplorerPane.kt` in `plugins/cobalt-workspace`)
 - VSIX becomes the plugin system of Cobalt in the future. A Kotlin layer connects the VSIX extensions to the IDE. The JetBrains Marketplace stays until then. (project owner, 2026-12-30; where: `plugins/cobalt-vscode-host`)
+
+## Languages and plugins
+
+- Cobalt keeps its compatibility layer for third-party IntelliJ plugins: the platform APIs and the IDEA Community modules that plugins depend on stay. (project owner, 2027-01-02; where: `CobaltProperties.kt`, `CobaltApplicationInfo.xml`)
+- Cobalt keeps the upstream sync from `JetBrains/intellij-community`. Cobalt does not close upstream. (project owner, 2027-01-02; where: README.md, "Build, Versioning & Upstream Sync")
+- Cobalt gets its own native Go plugin, written from the beginning for the current platform and modern Go, with no shortcut. Go comes first. (project owner, 2027-01-02; where: `plugins/cobalt-go`)
+- Go and Rust support is an emergency, with no compromise. (project owner, 2027-01-02; where: `plugins/cobalt-go`, `plugins/cobalt-rust`)
+- Python is not a Cobalt priority. (project owner, 2027-01-02)
 
 ## Release
 
