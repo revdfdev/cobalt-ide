@@ -15,7 +15,7 @@
 - VSIX extensions have their own panel, separate from the side bar that shows their pages. (project owner, 2026-12-30; where: `plugins/cobalt-vscode-host`)
 - The side bar for the extensions looks and works like the one of VS Code: the extensions are tabs, each with its own title buttons. Its name is "Secondary Side Bar", not "OSS AI Host". (project owner, 2026-12-30; where: `SecondarySideBar.kt` in `plugins/cobalt-vscode-host`)
 - Cobalt downloads the extension host of VS Code (VSCodium) one time, when the first extension starts. The installer does not contain it. (project owner, 2026-12-30; where: `HostRuntime.kt` in `plugins/cobalt-vscode-host`)
-- Each VSIX extension starts by itself, in its own process: right after its installation and when a project opens. After an update, it stays stopped where the user stopped it. The panel stays closed. An extension that the user stops stays stopped until the user starts it again. (project owner, 2026-12-30; where: `plugins/cobalt-vscode-host`)
+- Each VSIX extension starts by itself, in one shared extension host per window, as in VS Code: right after its installation and when a project opens. After an update, it stays stopped where the user stopped it. The panel stays closed. An extension that the user stops stays stopped until the user starts it again. (project owner, 2027-01-02; replaces the rule of 2026-12-30 with one process for each extension; where: `plugins/cobalt-vscode-host`)
 - Cobalt refuses a `.vsix` file for another system, and the message names both systems. (project owner, 2026-12-30; where: `VsCodeExtensionStore.kt` in `plugins/cobalt-vscode-host`)
 - Cobalt keeps the Android modules, because the owner wants Android support. The Android work starts after the one-week pause. (project owner, 2027-01-01; where: `android/`)
 - Cobalt gets its own Python support. The PyCharm modules stay in the repository. The Python work starts after the one-week pause. (project owner, 2027-01-01; where: `python/`)
@@ -29,6 +29,13 @@
 
 ## Languages and plugins
 
+- Cobalt refuses a VSIX extension for a language that a native Cobalt plugin supports, with a "not compatible" message. (project owner, 2027-01-02; where: `VsCodeExtensionStore.kt` in `plugins/cobalt-vscode-host`)
+- Cobalt refuses a VSIX extension that starts a language server, with a "not compatible" message. (project owner, 2027-01-02; where: `VsCodeExtensionStore.kt` in `plugins/cobalt-vscode-host`)
+- Cobalt keeps its own DAP client for debugging and updates it with open-source work as the reference. (project owner, 2027-01-02; where: `plugins/cobalt-debug`)
+- The Kotlin layer connects the VS Code tree views, source control and status bar entries to the IDE. (project owner, 2027-01-02; where: `plugins/cobalt-vscode-host/src/dev/cobalt/vscode/exthost`)
+- VSIX extensions are full citizens of the IDE through the Kotlin layer, with low RAM use. (project owner, 2027-01-02; where: `plugins/cobalt-vscode-host`)
+- Cobalt does not support extensions whose licence allows only Microsoft VS Code. (project owner, 2027-01-02; where: `plugins/cobalt-vscode-host`)
+- Cobalt has the Claude, Antigravity, Codex and OpenCodex extensions out of the box. Each AI extension sits in the Secondary Side Bar. (project owner, 2027-01-02; where: `SecondarySideBar.kt` in `plugins/cobalt-vscode-host`)
 - Cobalt keeps its compatibility layer for third-party IntelliJ plugins: the platform APIs and the IDEA Community modules that plugins depend on stay. (project owner, 2027-01-02; where: `CobaltProperties.kt`, `CobaltApplicationInfo.xml`)
 - Cobalt keeps the upstream sync from `JetBrains/intellij-community`. Cobalt does not close upstream. (project owner, 2027-01-02; where: README.md, "Build, Versioning & Upstream Sync")
 - Cobalt gets its own native Go plugin, written from the beginning for the current platform and modern Go, with no shortcut. Go comes first. (project owner, 2027-01-02; where: `plugins/cobalt-go`)
