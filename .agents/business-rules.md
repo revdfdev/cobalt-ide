@@ -35,7 +35,7 @@
 - The Kotlin layer connects the VS Code tree views, source control and status bar entries to the IDE. (project owner, 2027-01-02; where: `plugins/cobalt-vscode-host/src/dev/cobalt/vscode/exthost`)
 - VSIX extensions are full citizens of the IDE through the Kotlin layer, with low RAM use. (project owner, 2027-01-02; where: `plugins/cobalt-vscode-host`)
 - Cobalt does not support extensions whose licence allows only Microsoft VS Code. (project owner, 2027-01-02; where: `plugins/cobalt-vscode-host`)
-- Cobalt has the Claude, Antigravity, Codex and OpenCodex extensions out of the box. Each AI extension sits in the Secondary Side Bar. (project owner, 2027-01-02; where: `SecondarySideBar.kt` in `plugins/cobalt-vscode-host`)
+- Cobalt supports the AI extensions Claude, Antigravity, Codex (OpenAI) and OpenCode (Anomaly). The installer asks which of them to install. Each AI extension sits in the Secondary Side Bar. (project owner, 2027-01-02; where: `SecondarySideBar.kt` in `plugins/cobalt-vscode-host`)
 - Cobalt keeps its compatibility layer for third-party IntelliJ plugins: the platform APIs and the IDEA Community modules that plugins depend on stay. (project owner, 2027-01-02; where: `CobaltProperties.kt`, `CobaltApplicationInfo.xml`)
 - Cobalt keeps the upstream sync from `JetBrains/intellij-community`. Cobalt does not close upstream. (project owner, 2027-01-02; where: README.md, "Build, Versioning & Upstream Sync")
 - Cobalt gets its own native Go plugin, written from the beginning for the current platform and modern Go, with no shortcut. Go comes first. (project owner, 2027-01-02; where: `plugins/cobalt-go`)
