@@ -34,14 +34,11 @@
     <welcomeFrameProvider implementation="dev.cobalt.workspace.CobaltWelcomeFrameProvider" order="first"/>
     <welcomeScreen implementation="dev.cobalt.workspace.CobaltWelcomeScreenProvider"/>
 
-    <!-- The open dialog asks "This Window / New Window / Add to Workspace", as in GoLand. -->
+    <!-- As in GoLand and PyCharm: the open dialog asks "This Window / New Window / Attach". A folder with .idea adds its module.
+         A folder without .idea gets its own, and the directory configurators set it up. -->
     <projectAttachProcessor implementation="com.intellij.platform.WorkspaceModelCacheAttachProcessor" order="first" id="WorkspaceModelCacheAttachProcessor"/>
     <projectAttachProcessor implementation="com.intellij.platform.ModuleAttachProcessor" order="after WorkspaceModelCacheAttachProcessor"/>
-    <projectAttachProcessor implementation="dev.cobalt.workspace.CobaltFolderAttachProcessor" order="last"/>
-
-    <projectViewPane implementation="dev.cobalt.workspace.CobaltExplorerPane"/>
-    <applicationConfigurable groupId="appearance" id="cobalt.layout" instance="dev.cobalt.workspace.CobaltLayoutConfigurable"
-                             bundle="messages.CobaltWorkspaceBundle" key="layout.settings.title"/>
+    <projectAttachProcessor implementation="com.intellij.platform.ImportNewProjectAttachProcessor" order="last"/>
   </extensions>
 
   <applicationListeners>
@@ -60,10 +57,6 @@
     <action id="Cobalt.SaveWorkspace"
             class="dev.cobalt.workspace.SaveWorkspaceAction">
       <add-to-group group-id="FileOpenGroup" anchor="after" relative-to-action="Cobalt.OpenWorkspace"/>
-    </action>
-    <action id="Cobalt.RemoveFolderFromWorkspace"
-            class="dev.cobalt.workspace.RemoveFolderFromWorkspaceAction">
-      <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
     </action>
   </actions>
 

@@ -3,18 +3,13 @@ package dev.cobalt.workspace
 import com.intellij.ide.util.PropertiesComponent
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
-import com.intellij.openapi.application.PathManager
-import com.intellij.openapi.application.WriteAction
-import com.intellij.openapi.module.EmptyModuleType
-import com.intellij.openapi.module.Module
+import com.intellij.openapi.application.readAction
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ModuleRootManager
-import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
-import com.intellij.util.concurrency.annotations.RequiresEdt
+import com.intellij.platform.attachToProjectAsync
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -50,6 +45,10 @@ object CobaltWorkspaceManager {
     PropertiesComponent.getInstance().setValue(LAST_DIR_KEY, dir.path)
   }
 
+  fun rememberDir(dir: Path) {
+    PropertiesComponent.getInstance().setValue(LAST_DIR_KEY, dir.toString())
+  }
+
   fun listFolders(project: Project): List<WorkspaceFolder> {
     val seen = LinkedHashSet<String>()
     val result = mutableListOf<WorkspaceFolder>()
@@ -64,97 +63,24 @@ object CobaltWorkspaceManager {
     return result
   }
 
-  /** The content roots that no other content root contains. The Explorer shows each of them as a workspace folder. */
-  fun topLevelFolders(project: Project): List<VirtualFile> {
-    val roots = ProjectRootManager.getInstance(project).contentRoots
-    return roots.filter { root -> roots.none { other -> VfsUtilCore.isAncestor(other, root, true) } }
-  }
-
-  fun isWorkspaceFolder(project: Project, file: VirtualFile): Boolean =
-    file.isDirectory && file in topLevelFolders(project)
-
-  /** Attaches [dir] as a new module. Returns `null` when [dir] is not a directory or is already a folder of the project. */
-  @RequiresEdt
-  fun addFolder(project: Project, dir: VirtualFile): Module? {
-    if (!dir.isDirectory) return null
-    val target = normalizePath(dir.path)
-    val alreadyAttached = ModuleManager.getInstance(project).modules.any { module ->
-      ModuleRootManager.getInstance(module).contentRoots.any { normalizePath(it.path) == target }
-    }
-    if (alreadyAttached) return null
-
-    emptyProjectModule(project, target)?.let { module ->
-      WriteAction.run<RuntimeException> {
-        val rootModel = ModuleRootManager.getInstance(module).modifiableModel
-        rootModel.addContentEntry(dir)
-        rootModel.commit()
+  /** Whether [dir] is already a content root of a module of [project]. */
+  suspend fun isAttached(project: Project, dir: Path): Boolean {
+    val target = normalizePath(dir.toString())
+    return readAction {
+      ModuleManager.getInstance(project).modules.any { module ->
+        ModuleRootManager.getInstance(module).contentRoots.any { normalizePath(it.path) == target }
       }
-      rememberDir(dir.parent ?: dir)
-      return module
     }
-
-    val moduleName = uniqueModuleName(project, dir.name)
-    val moduleFilePath = workspaceDir(project).resolve("$moduleName.iml")
-    Files.createDirectories(moduleFilePath.parent)
-    // No loaded module has this name, so a file with this name is left from a folder that the platform removed.
-    Files.deleteIfExists(moduleFilePath)
-
-    val module = WriteAction.compute<Module, RuntimeException> {
-      val moduleModel = ModuleManager.getInstance(project).getModifiableModel()
-      val module = moduleModel.newModule(moduleFilePath.toString(), EmptyModuleType.EMPTY_MODULE)
-      moduleModel.commit()
-
-      val rootModel = ModuleRootManager.getInstance(module).modifiableModel
-      val url = VfsUtilCore.pathToUrl(dir.path)
-      rootModel.addContentEntry(url)
-      rootModel.commit()
-      module
-    }
-    rememberDir(dir.parent ?: dir)
-    return module
   }
 
   /**
-   * Removes [dir] and each content root inside it from the workspace. The files on disk stay.
-   * A module that [addFolder] made goes away with its last folder. Any other module stays with no folder, so `.idea` keeps its settings.
+   * Attaches [dir] to [project] with the platform attach processors, as the open dialog of GoLand and PyCharm does.
+   * A folder with `.idea` adds its own module. A folder without `.idea` gets one, and the directory configurators set it up.
+   * Returns `false` when no processor attached the folder.
    */
-  @RequiresEdt
-  fun removeFolder(project: Project, dir: VirtualFile): Boolean {
-    val modules = ModuleManager.getInstance(project).modules.filter { module ->
-      ModuleRootManager.getInstance(module).contentEntries.any { VfsUtilCore.isEqualOrAncestor(dir.url, it.url) }
-    }
-    if (modules.isEmpty()) return false
-
-    val moduleFiles = mutableListOf<Path>()
-    WriteAction.run<RuntimeException> {
-      val modulesToDispose = mutableListOf<Module>()
-      for (module in modules) {
-        val rootModel = ModuleRootManager.getInstance(module).modifiableModel
-        for (entry in rootModel.contentEntries) {
-          if (VfsUtilCore.isEqualOrAncestor(dir.url, entry.url)) {
-            rootModel.removeContentEntry(entry)
-          }
-        }
-        val empty = rootModel.contentEntries.isEmpty()
-        rootModel.commit()
-        if (empty && isWorkspaceModule(project, module)) {
-          modulesToDispose.add(module)
-        }
-      }
-      if (modulesToDispose.isNotEmpty()) {
-        val moduleModel = ModuleManager.getInstance(project).getModifiableModel()
-        for (module in modulesToDispose) {
-          moduleFiles.add(Path.of(module.moduleFilePath))
-          moduleModel.disposeModule(module)
-        }
-        moduleModel.commit()
-      }
-    }
-    // A module file that stays behind would come back as the module of the next folder with the same name.
-    for (moduleFile in moduleFiles) {
-      Files.deleteIfExists(moduleFile)
-    }
-    return true
+  suspend fun attachFolder(project: Project, dir: Path): Boolean {
+    dir.parent?.let { rememberDir(it) }
+    return attachToProjectAsync(projectToClose = project, projectDir = dir)
   }
 
   /** Writes the `.cobalt-workspace` file: a JSON object with a `folders` list of `name` and `path`. */
@@ -201,32 +127,6 @@ object CobaltWorkspaceManager {
       .getNotificationGroup("Cobalt Workspace")
       ?.createNotification(CobaltWorkspaceBundle.message("workspace.notification.title"), message, type)
       ?.notify(project)
-  }
-
-  private fun workspaceDir(project: Project): Path =
-    project.basePath?.let { Path.of(it, ".idea", "cobalt-workspace") }
-    ?: PathManager.getSystemDir().resolve("cobalt-workspace").resolve(project.locationHash)
-
-  /** The module of the project folder after [removeFolder] removed that folder: its file is in `.idea`, and it has no folder. */
-  private fun emptyProjectModule(project: Project, target: String): Module? {
-    val basePath = project.basePath ?: return null
-    if (normalizePath(basePath) != target) return null
-    val dotIdea = Path.of(normalizePath(basePath), Project.DIRECTORY_STORE_FOLDER)
-    return ModuleManager.getInstance(project).modules.find { module ->
-      Path.of(normalizePath(module.moduleFilePath)).parent == dotIdea && ModuleRootManager.getInstance(module).contentEntries.isEmpty()
-    }
-  }
-
-  private fun isWorkspaceModule(project: Project, module: Module): Boolean =
-    Path.of(normalizePath(module.moduleFilePath)).startsWith(normalizePath(workspaceDir(project).toString()))
-
-  private fun uniqueModuleName(project: Project, baseName: String): String {
-    val manager = ModuleManager.getInstance(project)
-    val sanitized = baseName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "folder" }
-    if (manager.findModuleByName(sanitized) == null) return sanitized
-    var i = 2
-    while (manager.findModuleByName("$sanitized-$i") != null) i++
-    return "$sanitized-$i"
   }
 
   private fun normalizePath(path: String): String =

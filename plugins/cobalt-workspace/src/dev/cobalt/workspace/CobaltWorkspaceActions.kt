@@ -6,8 +6,7 @@ import com.intellij.notification.NotificationType
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
-import com.intellij.openapi.actionSystem.CommonDataKeys
-import com.intellij.openapi.application.EDT
+import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.fileChooser.FileChooser
 import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory
@@ -16,14 +15,15 @@ import com.intellij.openapi.fileChooser.FileSaverDescriptor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.platform.ide.CoreUiCoroutineScopeHolder
-import com.intellij.util.concurrency.annotations.RequiresEdt
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
+
+/** The scope of the attach work of one project. The platform cancels it when the project closes. */
+@Service(Service.Level.PROJECT)
+internal class CobaltWorkspaceScope(val coroutineScope: CoroutineScope)
 
 class AddFolderToWorkspaceAction : AnAction() {
   override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.BGT
@@ -33,53 +33,29 @@ class AddFolderToWorkspaceAction : AnAction() {
   }
 
   override fun actionPerformed(e: AnActionEvent) {
-    chooseAndAddFolder(e.project ?: return)
-  }
-}
-
-/** Asks for a folder and adds it to the workspace of [project]. */
-@RequiresEdt
-internal fun chooseAndAddFolder(project: Project) {
-  val descriptor = FileChooserDescriptorFactory.createSingleFolderDescriptor().apply {
-    title = CobaltWorkspaceBundle.message("workspace.chooser.add.title")
-  }
-  val chosen = FileChooser.chooseFile(descriptor, project, CobaltWorkspaceManager.lastDir()) ?: return
-  val module = try {
-    CobaltWorkspaceManager.addFolder(project, chosen)
-  }
-  catch (e: IOException) {
-    CobaltWorkspaceManager.notify(
-      project,
-      CobaltWorkspaceBundle.message("workspace.add.failed", chosen.name, e.message ?: e.javaClass.simpleName),
-      NotificationType.ERROR,
-    )
-    return
-  }
-  if (module != null) {
-    CobaltWorkspaceManager.notify(project, CobaltWorkspaceBundle.message("workspace.added", chosen.name))
-  } else {
-    CobaltWorkspaceManager.notify(
-      project,
-      CobaltWorkspaceBundle.message("workspace.already.attached", chosen.name),
-      NotificationType.WARNING,
-    )
-  }
-}
-
-class RemoveFolderFromWorkspaceAction : AnAction() {
-  override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.BGT
-
-  override fun update(e: AnActionEvent) {
-    val project = e.project
-    val file = e.getData(CommonDataKeys.VIRTUAL_FILE)
-    e.presentation.isEnabledAndVisible = project != null && file != null && CobaltWorkspaceManager.isWorkspaceFolder(project, file)
-  }
-
-  override fun actionPerformed(e: AnActionEvent) {
     val project = e.project ?: return
-    val file = e.getData(CommonDataKeys.VIRTUAL_FILE) ?: return
-    if (CobaltWorkspaceManager.removeFolder(project, file)) {
-      CobaltWorkspaceManager.notify(project, CobaltWorkspaceBundle.message("workspace.removed", file.name))
+    val descriptor = FileChooserDescriptorFactory.createSingleFolderDescriptor().apply {
+      title = CobaltWorkspaceBundle.message("workspace.chooser.add.title")
+    }
+    val chosen = FileChooser.chooseFile(descriptor, project, CobaltWorkspaceManager.lastDir()) ?: return
+    val dir = chosen.toNioPath()
+    project.service<CobaltWorkspaceScope>().coroutineScope.launch {
+      when {
+        CobaltWorkspaceManager.isAttached(project, dir) -> CobaltWorkspaceManager.notify(
+          project,
+          CobaltWorkspaceBundle.message("workspace.already.attached", chosen.name),
+          NotificationType.WARNING,
+        )
+        CobaltWorkspaceManager.attachFolder(project, dir) -> CobaltWorkspaceManager.notify(
+          project,
+          CobaltWorkspaceBundle.message("workspace.added", chosen.name),
+        )
+        else -> CobaltWorkspaceManager.notify(
+          project,
+          CobaltWorkspaceBundle.message("workspace.not.attached", chosen.name),
+          NotificationType.WARNING,
+        )
+      }
     }
   }
 }
@@ -144,7 +120,9 @@ class OpenWorkspaceAction : AnAction() {
       openAsProject(folders, chosen.name)
     }
     else {
-      attachFolders(project, folders, chosen.name)
+      project.service<CobaltWorkspaceScope>().coroutineScope.launch {
+        attachFolders(project, folders, chosen.name)
+      }
     }
   }
 
@@ -161,30 +139,29 @@ class OpenWorkspaceAction : AnAction() {
     }
     service<CoreUiCoroutineScopeHolder>().coroutineScope.launch {
       val project = ProjectUtil.openOrImportAsync(projectFolder, OpenProjectTask {}) ?: return@launch
-      withContext(Dispatchers.EDT) {
-        if (!project.isDisposed) attachFolders(project, folders.filter { Path.of(it.path) != projectFolder }, workspaceName)
+      project.service<CobaltWorkspaceScope>().coroutineScope.launch {
+        attachFolders(project, folders.filter { Path.of(it.path) != projectFolder }, workspaceName)
       }
     }
   }
 
-  /** Adds each folder. A folder that fails does not stop the others, and one notification names the failed folders. */
-  @RequiresEdt
-  private fun attachFolders(project: Project, folders: List<WorkspaceFolder>, workspaceName: String) {
+  /** Attaches each folder. A folder that fails does not stop the others, and one notification names the failed folders. */
+  private suspend fun attachFolders(project: Project, folders: List<WorkspaceFolder>, workspaceName: String) {
     var attached = 0
     var missing = 0
     val failed = mutableListOf<String>()
-    val fs = LocalFileSystem.getInstance()
     for (folder in folders) {
-      val vf = fs.refreshAndFindFileByNioFile(Path.of(folder.path))
-      if (vf == null || !vf.isDirectory) {
+      val dir = Path.of(folder.path)
+      if (!Files.isDirectory(dir)) {
         missing++
         continue
       }
-      try {
-        if (CobaltWorkspaceManager.addFolder(project, vf) != null) attached++
+      if (CobaltWorkspaceManager.isAttached(project, dir)) continue
+      if (CobaltWorkspaceManager.attachFolder(project, dir)) {
+        attached++
       }
-      catch (e: IOException) {
-        failed += CobaltWorkspaceBundle.message("workspace.open.failed.folder", folder.name, e.message ?: e.javaClass.simpleName)
+      else {
+        failed += folder.name
       }
     }
     if (failed.isNotEmpty()) {

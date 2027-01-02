@@ -21,7 +21,6 @@ import com.intellij.openapi.wm.impl.welcomeScreen.WelcomeFrame
 import com.intellij.ui.AppUIUtil
 import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBLabel
-import com.intellij.ui.components.JBRadioButton
 import com.intellij.ui.components.panels.HorizontalLayout
 import com.intellij.ui.components.panels.VerticalLayout
 import com.intellij.ui.scale.ScaleContext
@@ -31,7 +30,6 @@ import com.intellij.util.ui.UIUtil
 import java.awt.BorderLayout
 import java.awt.GridBagConstraints
 import java.awt.GridBagLayout
-import javax.swing.ButtonGroup
 import javax.swing.Icon
 import javax.swing.JComponent
 import javax.swing.JFrame
@@ -124,33 +122,7 @@ private class CobaltWelcomeScreen : WelcomeScreen {
       border = JBUI.Borders.empty(48, 56)
       add(header(), BorderLayout.NORTH)
       add(columns, BorderLayout.CENTER)
-      add(layoutChoice(), BorderLayout.SOUTH)
     }
-  }
-}
-
-/** The setup question of the first start. It stays on the welcome window, so the user can switch the layout there too. */
-private fun layoutChoice(): JComponent {
-  val chosen = CobaltLayout.chosen()
-  val hint = secondaryLabel(CobaltWorkspaceBundle.message("layout.first.start.hint")).apply { isVisible = chosen == null }
-  val buttons = JPanel(HorizontalLayout(JBUI.scale(16))).apply { isOpaque = false }
-  val group = ButtonGroup()
-  for (layout in CobaltLayout.entries) {
-    val button = JBRadioButton(CobaltWorkspaceBundle.message(layout.textKey), layout == chosen).apply {
-      isOpaque = false
-      addActionListener {
-        CobaltLayout.choose(layout)
-        hint.isVisible = false
-      }
-    }
-    group.add(button)
-    buttons.add(button)
-  }
-  return JPanel(VerticalLayout(JBUI.scale(ROW_GAP))).apply {
-    isOpaque = false
-    add(JBLabel(CobaltWorkspaceBundle.message("layout.question")).apply { font = JBFont.h3().asBold() })
-    add(buttons)
-    add(hint)
   }
 }
 
